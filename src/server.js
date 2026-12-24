@@ -1,0 +1,89 @@
+import http from "node:http";
+import path from "node:path";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { createWorld } from "./world.js";
+
+const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
+const port = Number(process.env.PORT || 8080);
+const world = createWorld();
+const eventStreams = new Set();
+
+world.subscribe((state) => {
+  const payload = `data: ${JSON.stringify(state)}\n\n`;
+  for (const res of eventStreams) res.write(payload);
+});
+
+const contentTypes = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+};
+
+function sendJson(res, status, body) {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+async function readBody(req) {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+  try {
+    return JSON.parse(raw || "{}");
+  } catch {
+    throw new Error("Invalid JSON body.");
+  }
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://localhost");
+  try {
+    if (url.pathname === "/api/state" && req.method === "GET") {
+      return sendJson(res, 200, world.snapshot());
+    }
+
+    if (url.pathname === "/api/command" && req.method === "POST") {
+      const body = await readBody(req);
+      try {
+        return sendJson(res, 200, { ok: true, state: world.dispatch(body) });
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if (url.pathname === "/api/events" && req.method === "GET") {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+      });
+      res.write(`data: ${JSON.stringify(world.snapshot())}\n\n`);
+      eventStreams.add(res);
+      const heartbeat = setInterval(() => res.write(": heartbeat\n\n"), 25000);
+      req.on("close", () => {
+        clearInterval(heartbeat);
+        eventStreams.delete(res);
+      });
+      return;
+    }
+
+    if (req.method === "GET") {
+      const fileName = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
+      const filePath = path.join(publicDir, fileName);
+      const contentType = contentTypes[path.extname(filePath)];
+      if (filePath.startsWith(publicDir) && contentType) {
+        const content = await readFile(filePath);
+        res.writeHead(200, { "Content-Type": contentType });
+        return res.end(content);
+      }
+    }
+
+    sendJson(res, 404, { error: "Not found" });
+  } catch (err) {
+    sendJson(res, 400, { ok: false, error: err.message });
+  }
+});
+
+server.listen(port, () => {
+  console.log(`Typewriter World listening on http://localhost:${port}`);
+});
