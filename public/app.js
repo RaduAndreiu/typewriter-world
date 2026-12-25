@@ -1,15 +1,15 @@
 const userId = (() => {
-  let id = localStorage.getItem("tw-user-id");
+  let id = sessionStorage.getItem("tw-user-id");
   if (!id) {
     id = crypto.randomUUID();
-    localStorage.setItem("tw-user-id", id);
+    sessionStorage.setItem("tw-user-id", id);
   }
   return id;
 })();
 
 const nameInput = document.getElementById("name-input");
-nameInput.value = localStorage.getItem("tw-name") || "";
-nameInput.addEventListener("change", () => localStorage.setItem("tw-name", nameInput.value));
+nameInput.value = sessionStorage.getItem("tw-name") || "";
+nameInput.addEventListener("change", () => sessionStorage.setItem("tw-name", nameInput.value));
 
 function showMessage(text, isError = false) {
   const el = document.getElementById("message");
@@ -39,17 +39,11 @@ async function command(action, extra = {}) {
   return data;
 }
 
-function authorName(state, userId) {
-  if (!userId) return null;
-  const user = state.users.find((u) => u.id === userId);
-  return user ? user.name : null;
-}
-
-function paperCard(state, paper) {
+function paperCard(paper) {
   const div = document.createElement("div");
   div.className = "paper";
   div.textContent = paper.written ? paper.content : "(blank)";
-  const author = authorName(state, paper.writtenBy);
+  const author = paper.writtenByName;
   if (author) {
     const small = document.createElement("small");
     small.textContent = `written by ${author}`;
@@ -62,7 +56,7 @@ function render(state) {
   const typewriterEl = document.getElementById("typewriter-paper");
   typewriterEl.replaceChildren();
   if (state.typewriter) {
-    typewriterEl.appendChild(paperCard(state, state.typewriter));
+    typewriterEl.appendChild(paperCard(state.typewriter));
   } else {
     typewriterEl.textContent = "No paper inserted.";
   }
@@ -71,7 +65,7 @@ function render(state) {
   const heldEl = document.getElementById("held-paper");
   heldEl.replaceChildren();
   if (me && me.holding) {
-    heldEl.appendChild(paperCard(state, me.holding));
+    heldEl.appendChild(paperCard(me.holding));
   } else {
     heldEl.textContent = "Empty — take a blank sheet from the dispenser.";
   }
@@ -81,7 +75,7 @@ function render(state) {
   if (state.box.length === 0) {
     boxEl.textContent = "The box is empty.";
   }
-  for (const paper of state.box) boxEl.appendChild(paperCard(state, paper));
+  for (const paper of state.box) boxEl.appendChild(paperCard(paper));
 
   const userList = document.getElementById("user-list");
   userList.replaceChildren();

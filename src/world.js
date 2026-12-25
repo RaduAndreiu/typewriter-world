@@ -13,6 +13,7 @@ export function createWorld() {
       written: paper.content.length > 0,
       createdBy: paper.createdBy,
       writtenBy: paper.writtenBy,
+      writtenByName: paper.writtenByName ?? null,
     };
   }
 
@@ -75,6 +76,7 @@ export function createWorld() {
         content: "",
         createdBy: user.id,
         writtenBy: null,
+        writtenByName: null,
       };
       papers.set(paper.id, paper);
       user.holding = paper.id;
@@ -91,6 +93,7 @@ export function createWorld() {
       const paper = papers.get(typewriterPaperId);
       paper.content += text;
       paper.writtenBy = user.id;
+      paper.writtenByName = user.name;
     },
     remove_typewriter(user) {
       if (!typewriterPaperId) throw new Error("The typewriter is empty.");

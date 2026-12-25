@@ -25,6 +25,7 @@ test("full flow: dispense, insert, type, remove, box", () => {
   assert.equal(state.box.length, 1);
   assert.equal(state.box[0].content, "Dear diary,");
   assert.equal(state.box[0].writtenBy, "human-1");
+  assert.equal(state.box[0].writtenByName, "Alice");
 });
 
 test("typing requires paper in the typewriter", () => {
@@ -79,4 +80,25 @@ test("subscribers are notified of every change", () => {
   act("take_paper");
   act("insert_typewriter");
   assert.equal(notifications, 2);
+});
+
+test("renaming a participant does not rewrite paper authorship", () => {
+  const world = createWorld();
+  world.dispatch({ userId: "h", name: "Alice", action: "take_paper" });
+  world.dispatch({ userId: "h", action: "insert_typewriter" });
+  world.dispatch({ userId: "h", action: "type", text: "First paper" });
+  world.dispatch({ userId: "h", action: "remove_typewriter" });
+  world.dispatch({ userId: "h", action: "put_in_box" });
+  world.dispatch({ userId: "h", name: "Alicia", action: "look" });
+
+  world.dispatch({ userId: "h2", name: "Bob", action: "take_paper" });
+  world.dispatch({ userId: "h2", action: "insert_typewriter" });
+  world.dispatch({ userId: "h2", action: "type", text: "Second paper" });
+  world.dispatch({ userId: "h2", action: "remove_typewriter" });
+  const state = world.dispatch({ userId: "h2", action: "put_in_box" });
+
+  assert.equal(state.users.length, 2);
+  assert.equal(state.box.length, 2);
+  assert.equal(state.box[0].writtenByName, "Alice");
+  assert.equal(state.box[1].writtenByName, "Bob");
 });
