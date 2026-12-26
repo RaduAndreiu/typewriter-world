@@ -76,6 +76,16 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, state });
     }
 
+    if (url.pathname === "/api/reset" && req.method === "POST") {
+      try {
+        eventLog.clear();
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: `Could not clear event log: ${err.message}` });
+      }
+      world.reset();
+      return sendJson(res, 200, { ok: true, state: world.snapshot() });
+    }
+
     if (url.pathname === "/api/events" && req.method === "GET") {
       res.writeHead(200, {
         "Content-Type": "text/event-stream",

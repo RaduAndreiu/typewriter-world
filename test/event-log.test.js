@@ -46,3 +46,10 @@ test("replaying the log rebuilds the exact same world", () => {
 
   assert.deepEqual(restored.snapshot(), expected);
 });
+
+test("clear empties the log", () => {
+  const log = tempLog();
+  log.append({ userId: "u1", action: "take_paper" });
+  log.clear();
+  assert.deepEqual(log.load(), []);
+});
