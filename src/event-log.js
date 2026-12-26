@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export function createEventLog(filePath) {
@@ -12,6 +12,10 @@ export function createEventLog(filePath) {
     append(command) {
       mkdirSync(path.dirname(filePath), { recursive: true });
       appendFileSync(filePath, `${JSON.stringify(command)}\n`);
+    },
+    clear() {
+      mkdirSync(path.dirname(filePath), { recursive: true });
+      writeFileSync(filePath, "");
     },
   };
 }

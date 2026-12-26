@@ -246,3 +246,12 @@ main {
 .controls {
   margin-top: 0.5rem;
 }
+
+.danger {
+  background: #5a2323;
+  border-color: #7a3a3a;
+}
+
+.danger:hover {
+  background: #6e2c2c;
+}
