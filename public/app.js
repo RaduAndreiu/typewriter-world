@@ -1,3 +1,5 @@
+import { renderScene } from "./scene.js";
+
 const userId = (() => {
   let id = sessionStorage.getItem("tw-user-id");
   if (!id) {
@@ -53,6 +55,8 @@ function paperCard(paper) {
 }
 
 function render(state) {
+  renderScene(document.getElementById("world"), state, userId);
+
   const typewriterEl = document.getElementById("typewriter-paper");
   typewriterEl.replaceChildren();
   if (state.typewriter) {

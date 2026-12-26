@@ -59,9 +59,15 @@ button:hover {
 
 main {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
   gap: 1rem;
   padding: 1.5rem 2rem;
+}
+
+@media (max-width: 900px) {
+  main {
+    grid-template-columns: 1fr;
+  }
 }
 
 .station {
@@ -141,4 +147,102 @@ main {
 
 .message.error {
   background: #5a2323;
+}
+
+.scene-panel {
+  background: #352818;
+  border: 1px solid #4a3826;
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+#world {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 1rem;
+}
+
+.side-panel {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+
+.floor {
+  fill: #2f2417;
+  stroke: #4a3826;
+  stroke-width: 2;
+}
+
+.machine,
+.box {
+  fill: #5a4632;
+  stroke: #6b543a;
+  stroke-width: 2;
+}
+
+.slot {
+  fill: #1f1811;
+}
+
+.sheet {
+  fill: #f5efdd;
+  stroke: #c9bfa4;
+  stroke-width: 1;
+}
+
+.desk-top {
+  fill: #6b4a2a;
+  stroke: #4a3420;
+  stroke-width: 2;
+}
+
+.typewriter-body {
+  fill: #26221c;
+  stroke: #14110d;
+  stroke-width: 2;
+}
+
+.typewriter-keys {
+  fill: #4a443a;
+}
+
+.typewriter-roller {
+  fill: #14110d;
+}
+
+.scene-label {
+  fill: #b7a582;
+  font-size: 15px;
+  font-family: "Courier New", Courier, monospace;
+}
+
+.avatar {
+  stroke: #1f1811;
+  stroke-width: 2;
+}
+
+.avatar.human {
+  fill: #7a5c33;
+}
+
+.avatar.ai {
+  fill: #2a4d6b;
+}
+
+.avatar.you {
+  stroke: #f0e6d2;
+  stroke-width: 3;
+}
+
+.avatar-name {
+  fill: #f0e6d2;
+  font-size: 13px;
+  font-family: "Courier New", Courier, monospace;
+  text-anchor: middle;
+}
+
+.controls {
+  margin-top: 0.5rem;
 }
