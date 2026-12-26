@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test test/world.test.js",
+    "test": "node --test",
     "agent": "node agents/example-agent.js"
   }
 }
