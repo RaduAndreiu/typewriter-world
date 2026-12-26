@@ -18,40 +18,38 @@
   <div id="message" class="message" hidden></div>
 
   <main>
-    <section class="station" id="dispenser-station">
-      <h2>Paper Dispenser</h2>
-      <p>An endless supply of blank sheets.</p>
-      <button id="take-paper">Take blank paper</button>
-    </section>
-
-    <section class="station desk" id="typewriter-station">
-      <h2>Typewriter <span class="on-desk">on the desk</span></h2>
-      <div id="typewriter-paper" class="paper-slot"></div>
+    <section class="scene-panel">
+      <svg id="world" viewBox="0 0 800 500" role="img" aria-label="Top-down view of the typewriter world"></svg>
       <div class="controls">
+        <button id="take-paper">Take blank paper</button>
         <button id="insert-paper">Insert held paper</button>
         <input id="type-text" type="text" placeholder="Type something…" maxlength="500" />
         <button id="type-submit">Type</button>
         <button id="remove-paper">Take paper out</button>
+        <button id="box-paper">Put paper in box</button>
       </div>
     </section>
 
-    <section class="station" id="hands-station">
-      <h2>Your hands</h2>
-      <div id="held-paper" class="paper-slot"></div>
-      <button id="box-paper">Put paper in box</button>
-    </section>
-
-    <section class="station" id="box-station">
-      <h2>Outbox Box</h2>
-      <div id="box-papers"></div>
-    </section>
-
-    <section class="station" id="users-station">
-      <h2>Participants</h2>
-      <ul id="user-list"></ul>
-    </section>
+    <aside class="side-panel">
+      <section class="station">
+        <h2>Your hands</h2>
+        <div id="held-paper" class="paper-slot"></div>
+      </section>
+      <section class="station">
+        <h2>Typewriter</h2>
+        <div id="typewriter-paper" class="paper-slot"></div>
+      </section>
+      <section class="station">
+        <h2>Outbox Box</h2>
+        <div id="box-papers"></div>
+      </section>
+      <section class="station">
+        <h2>Participants</h2>
+        <ul id="user-list"></ul>
+      </section>
+    </aside>
   </main>
 
-  <script src="/app.js"></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>
