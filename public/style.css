@@ -1,0 +1,144 @@
+:root {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Courier New", Courier, monospace;
+  background: #2b2118;
+  color: #f0e6d2;
+}
+
+header {
+  padding: 1.5rem 2rem 1rem;
+  background: #1f1811;
+  border-bottom: 3px solid #4a3826;
+}
+
+h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.6rem;
+}
+
+.subtitle {
+  margin: 0 0 1rem;
+  color: #b7a582;
+}
+
+.name-field {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+input,
+button {
+  font-family: inherit;
+  font-size: 0.95rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 4px;
+  border: 1px solid #6b543a;
+  background: #3a2c1d;
+  color: #f0e6d2;
+}
+
+button {
+  cursor: pointer;
+  background: #7a5c33;
+  border-color: #9a7748;
+}
+
+button:hover {
+  background: #8f6c3d;
+}
+
+main {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+  padding: 1.5rem 2rem;
+}
+
+.station {
+  background: #352818;
+  border: 1px solid #4a3826;
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+}
+
+.station h2 {
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+
+.on-desk {
+  font-size: 0.75rem;
+  color: #b7a582;
+  font-weight: normal;
+}
+
+.desk {
+  background: #4a3420;
+}
+
+.paper-slot {
+  min-height: 70px;
+  margin: 0.5rem 0;
+  color: #b7a582;
+}
+
+.paper {
+  background: #f5efdd;
+  color: #222;
+  padding: 0.6rem 0.8rem;
+  border-radius: 2px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 40px;
+}
+
+.paper small {
+  display: block;
+  margin-top: 0.4rem;
+  color: #7a6a4a;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+#box-papers {
+  display: grid;
+  gap: 0.5rem;
+  color: #b7a582;
+}
+
+#user-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.message {
+  margin: 1rem 2rem 0;
+  padding: 0.6rem 1rem;
+  border-radius: 4px;
+}
+
+.message.ok {
+  background: #274d2a;
+}
+
+.message.error {
+  background: #5a2323;
+}

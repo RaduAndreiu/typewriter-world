@@ -1,0 +1,12 @@
+{
+  "name": "typewriter-world",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A small virtual world where humans and AI agents share a desk, a typewriter, a paper dispenser, and an outbox box.",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/world.test.js",
+    "agent": "node agents/example-agent.js"
+  }
+}
