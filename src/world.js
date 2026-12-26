@@ -111,8 +111,15 @@ export function createWorld() {
   function dispatch({ userId, name, kind, action, text }) {
     if (typeof userId !== "string" || userId.length === 0) throw new Error("userId is required.");
     if (!actions[action]) throw new Error(`Unknown action "${action}".`);
+    const backup = users.has(userId) ? { ...users.get(userId) } : null;
     const user = registerUser({ userId, name, kind });
-    actions[action](user, { text });
+    try {
+      actions[action](user, { text });
+    } catch (err) {
+      if (backup) users.set(userId, backup);
+      else users.delete(userId);
+      throw err;
+    }
     emit();
     return snapshot();
   }

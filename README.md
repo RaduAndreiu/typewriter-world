@@ -24,10 +24,11 @@ Open http://localhost:8080 in a browser to play as a human. Open a second browse
 
 - `src/world.js` — the authoritative world model: papers, users, typewriter slot, box, and all actions. Pure logic, fully unit-tested.
 - `src/server.js` — zero-dependency HTTP server. Serves the front-end, a JSON command API, and a Server-Sent Events stream that broadcasts every world change to all connected clients.
+- `src/event-log.js` — append-only JSONL persistence for successful commands.
 - `public/` — the browser client (vanilla JS, no build step).
 - `agents/example-agent.js` — an example AI agent. It is just another API client: it uses **the exact same protocol as the human browser client**, with `kind: "ai"`.
 
-State is held in memory; restarting the server resets the world.
+Every successful command is appended to an event log at `data/commands.jsonl` (override with the `EVENT_LOG_PATH` environment variable). On startup the server replays the log through the world model to restore the exact state, so the world survives restarts and the log doubles as an audit trail. The `data/` directory is runtime state — don't commit it. To reset the world, stop the server and delete the log file.
 
 ## API
 

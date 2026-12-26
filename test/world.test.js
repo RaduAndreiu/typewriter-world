@@ -102,3 +102,19 @@ test("renaming a participant does not rewrite paper authorship", () => {
   assert.equal(state.box[0].writtenByName, "Alice");
   assert.equal(state.box[1].writtenByName, "Bob");
 });
+
+test("failed commands leave no side effects", () => {
+  const { world, act } = setup();
+  assert.throws(() => world.dispatch({ userId: "ghost", action: "type", text: "hi" }), /no paper/);
+  assert.equal(world.snapshot().users.length, 0);
+
+  act("take_paper");
+  assert.throws(
+    () => world.dispatch({ userId: "human-1", name: "Mallory", action: "type", text: "hi" }),
+    /no paper/,
+  );
+  const state = world.snapshot();
+  assert.equal(state.users.length, 1);
+  assert.equal(state.users[0].name, "Alice");
+  assert.equal(state.users[0].holding.id, "paper-1");
+});

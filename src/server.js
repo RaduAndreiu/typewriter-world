@@ -2,12 +2,24 @@ import http from "node:http";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { createEventLog } from "./event-log.js";
 import { createWorld } from "./world.js";
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 const port = Number(process.env.PORT || 8080);
 const world = createWorld();
+const eventLog = createEventLog(
+  process.env.EVENT_LOG_PATH || path.join(publicDir, "..", "data", "commands.jsonl"),
+);
 const eventStreams = new Set();
+
+for (const command of eventLog.load()) {
+  try {
+    world.dispatch(command);
+  } catch (err) {
+    console.warn(`Skipping invalid logged command: ${err.message}`);
+  }
+}
 
 world.subscribe((state) => {
   const payload = `data: ${JSON.stringify(state)}\n\n`;
@@ -44,11 +56,24 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === "/api/command" && req.method === "POST") {
       const body = await readBody(req);
+      let state;
       try {
-        return sendJson(res, 200, { ok: true, state: world.dispatch(body) });
+        state = world.dispatch(body);
       } catch (err) {
         return sendJson(res, 400, { ok: false, error: err.message });
       }
+      try {
+        eventLog.append({
+          userId: body.userId,
+          name: body.name,
+          kind: body.kind,
+          action: body.action,
+          text: body.text,
+        });
+      } catch (err) {
+        console.error(`Could not persist command: ${err.message}`);
+      }
+      return sendJson(res, 200, { ok: true, state });
     }
 
     if (url.pathname === "/api/events" && req.method === "GET") {
