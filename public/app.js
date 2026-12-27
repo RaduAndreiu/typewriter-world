@@ -13,6 +13,8 @@ const nameInput = document.getElementById("name-input");
 nameInput.value = sessionStorage.getItem("tw-name") || "";
 nameInput.addEventListener("change", () => sessionStorage.setItem("tw-name", nameInput.value));
 
+let currentState = null;
+
 function showMessage(text, isError = false) {
   const el = document.getElementById("message");
   el.textContent = text;
@@ -41,6 +43,23 @@ async function command(action, extra = {}) {
   return data;
 }
 
+function handleSceneInteraction(action) {
+  if (action === "dispenser") return command("take_paper");
+  if (action === "box") return command("put_in_box");
+  if (action === "typewriter-paper") return command("remove_typewriter");
+  if (action === "typewriter") {
+    const me = currentState?.users.find((u) => u.id === userId);
+    if (currentState && !currentState.typewriter && me?.holding) {
+      return command("insert_typewriter");
+    }
+    if (currentState?.typewriter) {
+      document.getElementById("type-text").focus();
+      return;
+    }
+    showMessage("The typewriter is empty. Take a sheet from the dispenser first.", true);
+  }
+}
+
 function paperCard(paper) {
   const div = document.createElement("div");
   div.className = "paper";
@@ -55,7 +74,8 @@ function paperCard(paper) {
 }
 
 function render(state) {
-  renderScene(document.getElementById("world"), state, userId);
+  currentState = state;
+  renderScene(document.getElementById("world"), state, userId, handleSceneInteraction);
 
   const typewriterEl = document.getElementById("typewriter-paper");
   typewriterEl.replaceChildren();
@@ -91,18 +111,6 @@ function render(state) {
   }
 }
 
-document.getElementById("take-paper").addEventListener("click", () => command("take_paper"));
-document.getElementById("insert-paper").addEventListener("click", () => command("insert_typewriter"));
-document.getElementById("remove-paper").addEventListener("click", () => command("remove_typewriter"));
-document.getElementById("box-paper").addEventListener("click", () => command("put_in_box"));
-
-document.getElementById("reset-world").addEventListener("click", async () => {
-  if (!confirm("Reset the world? This clears all papers and participants.")) return;
-  const res = await fetch("/api/reset", { method: "POST" });
-  const data = await res.json();
-  if (!data.ok) showMessage(data.error || "Reset failed", true);
-});
-
 const typeInput = document.getElementById("type-text");
 function submitType() {
   const text = typeInput.value;
@@ -114,6 +122,13 @@ function submitType() {
 document.getElementById("type-submit").addEventListener("click", submitType);
 typeInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter") submitType();
+});
+
+document.getElementById("reset-world").addEventListener("click", async () => {
+  if (!confirm("Reset the world? This clears all papers and participants.")) return;
+  const res = await fetch("/api/reset", { method: "POST" });
+  const data = await res.json();
+  if (!data.ok) showMessage(data.error || "Reset failed", true);
 });
 
 new EventSource("/api/events").onmessage = (event) => render(JSON.parse(event.data));

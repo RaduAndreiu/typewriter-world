@@ -8,8 +8,15 @@ function makeNode(name) {
     attrs: {},
     children: [],
     textContent: "",
+    listeners: {},
     setAttribute(key, value) {
       this.attrs[key] = value;
+    },
+    getAttribute(key) {
+      return this.attrs[key] ?? null;
+    },
+    addEventListener(type, fn) {
+      this.listeners[type] = fn;
     },
     appendChild(child) {
       this.children.push(child);
@@ -26,6 +33,10 @@ function walk(node, out = []) {
   out.push(node);
   for (const child of node.children) walk(child, out);
   return out;
+}
+
+function click(node) {
+  node.listeners.click({ stopPropagation() {} });
 }
 
 const state = {
@@ -55,4 +66,28 @@ test("scene renders avatars, held sheets, and the typewriter sheet", () => {
 
   const sheets = nodes.filter((n) => n.attrs.class === "sheet");
   assert.equal(sheets.length, 4);
+});
+
+test("scene objects trigger interactions on click", () => {
+  const svg = makeNode("svg");
+  const actions = [];
+  renderScene(svg, state, "u1", (action) => actions.push(action));
+
+  const byAction = Object.fromEntries(
+    walk(svg)
+      .filter((n) => n.attrs["data-action"])
+      .map((n) => [n.attrs["data-action"], n]),
+  );
+  for (const action of ["dispenser", "typewriter", "typewriter-paper", "box"]) {
+    assert.ok(byAction[action], `missing interactive element for ${action}`);
+    click(byAction[action]);
+  }
+  assert.deepEqual(actions, ["dispenser", "typewriter", "typewriter-paper", "box"]);
+});
+
+test("no interactive elements are registered without a handler", () => {
+  const svg = makeNode("svg");
+  renderScene(svg, state, "u1");
+  const interactive = walk(svg).filter((n) => n.attrs["data-action"]);
+  assert.equal(interactive.length, 0);
 });

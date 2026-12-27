@@ -20,6 +20,8 @@ npm run agent      # in another terminal: an example AI agent plays the full flo
 
 Open http://localhost:8080 in a browser to play as a human. Open a second browser window (or run `npm run agent`) to see shared state sync live between participants.
 
+In the browser, click objects in the scene to interact: the dispenser gives you a blank sheet, the typewriter inserts a held sheet or focuses the typing field, the sheet in the typewriter can be taken out, and the box files a held sheet.
+
 ## Architecture
 
 - `src/world.js` — the authoritative world model: papers, users, typewriter slot, box, and all actions. Pure logic, fully unit-tested.
