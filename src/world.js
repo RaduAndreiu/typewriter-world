@@ -124,5 +124,14 @@ export function createWorld() {
     return snapshot();
   }
 
-  return { dispatch, snapshot, subscribe };
+  function reset() {
+    papers.clear();
+    users.clear();
+    box.length = 0;
+    typewriterPaperId = null;
+    nextPaperNumber = 1;
+    emit();
+  }
+
+  return { dispatch, snapshot, subscribe, reset };
 }

@@ -96,6 +96,13 @@ document.getElementById("insert-paper").addEventListener("click", () => command(
 document.getElementById("remove-paper").addEventListener("click", () => command("remove_typewriter"));
 document.getElementById("box-paper").addEventListener("click", () => command("put_in_box"));
 
+document.getElementById("reset-world").addEventListener("click", async () => {
+  if (!confirm("Reset the world? This clears all papers and participants.")) return;
+  const res = await fetch("/api/reset", { method: "POST" });
+  const data = await res.json();
+  if (!data.ok) showMessage(data.error || "Reset failed", true);
+});
+
 const typeInput = document.getElementById("type-text");
 function submitType() {
   const text = typeInput.value;

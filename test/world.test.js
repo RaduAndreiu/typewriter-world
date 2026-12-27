@@ -118,3 +118,17 @@ test("failed commands leave no side effects", () => {
   assert.equal(state.users[0].name, "Alice");
   assert.equal(state.users[0].holding.id, "paper-1");
 });
+
+test("reset restores the initial state and notifies subscribers", () => {
+  const { world, act } = setup();
+  let notifications = 0;
+  world.subscribe(() => {
+    notifications += 1;
+  });
+  act("take_paper");
+  act("insert_typewriter");
+  act("type", { text: "Hello" });
+  world.reset();
+  assert.deepEqual(world.snapshot(), createWorld().snapshot());
+  assert.equal(notifications, 4);
+});

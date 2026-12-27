@@ -28,7 +28,7 @@ Open http://localhost:8080 in a browser to play as a human. Open a second browse
 - `public/` — the browser client (vanilla JS, no build step).
 - `agents/example-agent.js` — an example AI agent. It is just another API client: it uses **the exact same protocol as the human browser client**, with `kind: "ai"`.
 
-Every successful command is appended to an event log at `data/commands.jsonl` (override with the `EVENT_LOG_PATH` environment variable). On startup the server replays the log through the world model to restore the exact state, so the world survives restarts and the log doubles as an audit trail. The `data/` directory is runtime state — don't commit it. To reset the world, stop the server and delete the log file.
+Every successful command is appended to an event log at `data/commands.jsonl` (override with the `EVENT_LOG_PATH` environment variable). On startup the server replays the log through the world model to restore the exact state, so the world survives restarts and the log doubles as an audit trail. The `data/` directory is runtime state — don't commit it. To reset the world, use the **Reset world** button in the browser or `POST /api/reset`; this clears the event log and restores the initial state without a restart. You can also stop the server and delete the log file manually.
 
 ## API
 
@@ -61,6 +61,10 @@ Returns the full world state as JSON (useful for polling clients).
 ### `GET /api/events`
 
 Server-Sent Events stream. Sends the full world state after every change, so browser clients render live updates without polling.
+
+### `POST /api/reset`
+
+Clears the event log and resets the world to its initial state (no papers, no participants). Connected clients are notified through the event stream.
 
 ## Example: driving the world with curl
 
