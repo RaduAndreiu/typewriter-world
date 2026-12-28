@@ -12,6 +12,7 @@ const userId = (() => {
 let playerName = sessionStorage.getItem("tw-name") || "";
 let currentState = null;
 let currentWindow = null;
+let lastWindowSignature = null;
 
 function showMessage(text, isError = false) {
   const el = document.getElementById("message");
@@ -79,12 +80,14 @@ function closeButton() {
 
 function openWindow(type, paperId = null) {
   currentWindow = { type, paperId };
+  lastWindowSignature = null;
   document.getElementById("window").hidden = false;
   renderWindow();
 }
 
 function closeWindow() {
   currentWindow = null;
+  lastWindowSignature = null;
   const container = document.getElementById("window");
   container.hidden = true;
   container.replaceChildren();
@@ -129,8 +132,28 @@ function renderBoxWindow(container, box, me) {
   container.appendChild(closeButton());
 }
 
+function windowSignature() {
+  const { type, paperId } = currentWindow;
+  const state = currentState;
+  const me = state.users.find((user) => user.id === userId);
+  const holding = me?.holding?.id ?? null;
+  if (type === "typewriter") {
+    return JSON.stringify({ type, paper: state.typewriters.human, holding });
+  }
+  if (type === "inbox" || type === "outbox" || type === "trash") {
+    return JSON.stringify({ type, papers: state[type], holding });
+  }
+  if (type === "paper") {
+    return JSON.stringify({ type, paper: findPaper(state, paperId) ?? null });
+  }
+  return type;
+}
+
 function renderWindow() {
   if (!currentWindow || !currentState) return;
+  const signature = windowSignature();
+  if (signature === lastWindowSignature) return;
+  lastWindowSignature = signature;
   const container = document.getElementById("window");
   container.replaceChildren();
   const { type, paperId } = currentWindow;
@@ -203,7 +226,7 @@ function renderWindow() {
     const save = () => {
       playerName = input.value;
       sessionStorage.setItem("tw-name", playerName);
-      command("look").then(() => closeWindow());
+      command("join").then(() => closeWindow());
     };
     const saveButton = el("button", {}, "Save");
     saveButton.addEventListener("click", save);

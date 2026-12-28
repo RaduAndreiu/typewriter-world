@@ -60,9 +60,6 @@ export function createWorld() {
         holding: null,
       };
       users.set(userId, user);
-    } else {
-      if (name) user.name = name;
-      if (kind) user.kind = kind;
     }
     return user;
   }
@@ -154,13 +151,19 @@ export function createWorld() {
     const backup = users.has(userId) ? { ...users.get(userId) } : null;
     const user = registerUser({ userId, name, kind });
     try {
+      if (action === "join") {
+        if (name) user.name = name;
+        if (kind) user.kind = kind;
+      }
       actions[action](user, { text, box, paperId });
     } catch (err) {
       if (backup) users.set(userId, backup);
       else users.delete(userId);
       throw err;
     }
-    emit();
+    const identityChanged = !backup || backup.name !== user.name || backup.kind !== user.kind;
+    const mutating = action !== "look" && action !== "join";
+    if (mutating || identityChanged) emit();
     return snapshot();
   }
 

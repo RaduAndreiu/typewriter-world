@@ -177,3 +177,30 @@ test("subscribers are notified of every change", () => {
   act("insert_typewriter");
   assert.equal(notifications, 2);
 });
+
+test("read-only and unchanged commands do not notify subscribers", () => {
+  const { world } = setup();
+  let notifications = 0;
+  world.subscribe(() => {
+    notifications += 1;
+  });
+  const look = () =>
+    world.dispatch({ userId: "human-1", name: "Alice", kind: "human", action: "look" });
+
+  look(); // registers the user → identity changed → notify
+  assert.equal(notifications, 1);
+
+  look(); // unchanged → no notify
+  assert.equal(notifications, 1);
+
+  world.dispatch({ userId: "human-1", name: "Alice", kind: "human", action: "take_paper" });
+  assert.equal(notifications, 2);
+
+  world.dispatch({ userId: "human-1", name: "Alicia", kind: "human", action: "join" });
+  assert.equal(notifications, 3);
+  assert.equal(world.snapshot().users[0].name, "Alicia");
+
+  look(); // read-only: does not rename or notify
+  assert.equal(notifications, 3);
+  assert.equal(world.snapshot().users[0].name, "Alicia");
+});
