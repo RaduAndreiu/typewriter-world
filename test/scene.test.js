@@ -54,7 +54,7 @@ test("scene renders without errors for an empty world", () => {
   assert.ok(svg.children.length > 0);
 });
 
-test("scene renders avatars, held sheets, and the typewriter sheet", () => {
+test("scene renders avatars and distinguishes written from blank sheets", () => {
   const svg = makeNode("svg");
   renderScene(svg, state, "u1");
   const nodes = walk(svg);
@@ -64,8 +64,13 @@ test("scene renders avatars, held sheets, and the typewriter sheet", () => {
   assert.ok(avatars.some((n) => (n.attrs.class || "").includes("you")));
   assert.ok(avatars.some((n) => (n.attrs.class || "").includes("ai")));
 
-  const sheets = nodes.filter((n) => n.attrs.class === "sheet");
-  assert.equal(sheets.length, 4);
+  const blank = nodes.filter((n) => n.attrs.class === "sheet blank");
+  const written = nodes.filter((n) => n.attrs.class === "sheet written");
+  assert.equal(blank.length, 2);
+  assert.equal(written.length, 2);
+
+  const resetButtons = nodes.filter((n) => n.attrs.class === "reset-button");
+  assert.equal(resetButtons.length, 1);
 });
 
 test("scene objects trigger interactions on click", () => {
@@ -78,11 +83,20 @@ test("scene objects trigger interactions on click", () => {
       .filter((n) => n.attrs["data-action"])
       .map((n) => [n.attrs["data-action"], n]),
   );
-  for (const action of ["dispenser", "typewriter", "typewriter-paper", "box"]) {
+  const expected = [
+    "dispenser",
+    "typewriter",
+    "paper:paper-1",
+    "box",
+    "reset",
+    "self",
+    "paper:paper-3",
+  ];
+  for (const action of expected) {
     assert.ok(byAction[action], `missing interactive element for ${action}`);
     click(byAction[action]);
   }
-  assert.deepEqual(actions, ["dispenser", "typewriter", "typewriter-paper", "box"]);
+  assert.deepEqual(actions, expected);
 });
 
 test("no interactive elements are registered without a handler", () => {

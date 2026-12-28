@@ -9,11 +9,9 @@ const userId = (() => {
   return id;
 })();
 
-const nameInput = document.getElementById("name-input");
-nameInput.value = sessionStorage.getItem("tw-name") || "";
-nameInput.addEventListener("change", () => sessionStorage.setItem("tw-name", nameInput.value));
-
+let playerName = sessionStorage.getItem("tw-name") || "";
 let currentState = null;
+let currentWindow = null;
 
 function showMessage(text, isError = false) {
   const el = document.getElementById("message");
@@ -32,7 +30,7 @@ async function command(action, extra = {}) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       userId,
-      name: nameInput.value || "Human",
+      name: playerName || "Human",
       kind: "human",
       action,
       ...extra,
@@ -43,92 +41,167 @@ async function command(action, extra = {}) {
   return data;
 }
 
-function handleSceneInteraction(action) {
-  if (action === "dispenser") return command("take_paper");
-  if (action === "box") return command("put_in_box");
-  if (action === "typewriter-paper") return command("remove_typewriter");
-  if (action === "typewriter") {
-    const me = currentState?.users.find((u) => u.id === userId);
-    if (currentState && !currentState.typewriter && me?.holding) {
-      return command("insert_typewriter");
+function findPaper(state, paperId) {
+  if (state.typewriter?.id === paperId) return state.typewriter;
+  const boxed = state.box.find((paper) => paper.id === paperId);
+  if (boxed) return boxed;
+  for (const user of state.users) {
+    if (user.holding?.id === paperId) return user.holding;
+  }
+  return null;
+}
+
+function el(tag, attrs = {}, text) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function paperView(paper) {
+  const div = el("div", { class: `paper-preview ${paper.written ? "written" : "blank"}` });
+  div.appendChild(el("div", { class: "paper-content" }, paper.written ? paper.content : "(blank)"));
+  if (paper.writtenByName) {
+    div.appendChild(el("small", {}, `written by ${paper.writtenByName}`));
+  }
+  return div;
+}
+
+function closeButton() {
+  const button = el("button", { class: "close-window" }, "Close");
+  button.addEventListener("click", closeWindow);
+  return button;
+}
+
+function openWindow(type, paperId = null) {
+  currentWindow = { type, paperId };
+  document.getElementById("window").hidden = false;
+  renderWindow();
+}
+
+function closeWindow() {
+  currentWindow = null;
+  const container = document.getElementById("window");
+  container.hidden = true;
+  container.replaceChildren();
+}
+
+function renderWindow() {
+  if (!currentWindow || !currentState) return;
+  const container = document.getElementById("window");
+  container.replaceChildren();
+  const { type, paperId } = currentWindow;
+  const state = currentState;
+  const me = state.users.find((user) => user.id === userId);
+
+  if (type === "typewriter") {
+    container.appendChild(el("h2", {}, "Typewriter"));
+    if (state.typewriter) {
+      container.appendChild(paperView(state.typewriter));
+      const input = el("input", { type: "text", placeholder: "Type text…", maxlength: "500" });
+      const typeButton = el("button", {}, "Type");
+      const submit = () => {
+        if (!input.value) return;
+        command("type", { text: input.value }).then((data) => {
+          if (data.ok) input.value = "";
+        });
+      };
+      typeButton.addEventListener("click", submit);
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") submit();
+      });
+      const controls = el("div", { class: "window-controls" });
+      controls.appendChild(input);
+      controls.appendChild(typeButton);
+      container.appendChild(controls);
+      if (!me?.holding) {
+        const takeButton = el("button", {}, "Take sheet out");
+        takeButton.addEventListener("click", () => command("remove_typewriter"));
+        container.appendChild(takeButton);
+      }
+    } else {
+      container.appendChild(el("p", {}, "No paper inserted."));
+      if (me?.holding) {
+        const insertButton = el("button", {}, "Insert held sheet");
+        insertButton.addEventListener("click", () => command("insert_typewriter"));
+        container.appendChild(insertButton);
+      }
     }
-    if (currentState?.typewriter) {
-      document.getElementById("type-text").focus();
-      return;
+    container.appendChild(closeButton());
+  } else if (type === "box") {
+    container.appendChild(el("h2", {}, `Outbox (${state.box.length})`));
+    if (state.box.length === 0) container.appendChild(el("p", {}, "The box is empty."));
+    const list = el("div", { class: "paper-list" });
+    for (const paper of state.box) {
+      const row = el("div", { class: "paper-row" });
+      row.appendChild(paperView(paper));
+      row.addEventListener("click", () => openWindow("paper", paper.id));
+      list.appendChild(row);
     }
-    showMessage("The typewriter is empty. Take a sheet from the dispenser first.", true);
+    container.appendChild(list);
+    if (me?.holding) {
+      const fileButton = el("button", {}, "Put held sheet in box");
+      fileButton.addEventListener("click", () => command("put_in_box"));
+      container.appendChild(fileButton);
+    }
+    container.appendChild(closeButton());
+  } else if (type === "paper") {
+    container.appendChild(el("h2", {}, "Paper"));
+    const paper = findPaper(state, paperId);
+    if (paper) container.appendChild(paperView(paper));
+    else container.appendChild(el("p", {}, "This paper is no longer in the world."));
+    container.appendChild(closeButton());
+  } else if (type === "reset") {
+    container.appendChild(el("h2", {}, "Reset the world?"));
+    container.appendChild(el("p", {}, "This clears all papers and participants."));
+    const controls = el("div", { class: "window-controls" });
+    const confirmButton = el("button", { class: "danger" }, "Yes, reset");
+    confirmButton.addEventListener("click", async () => {
+      const res = await fetch("/api/reset", { method: "POST" });
+      const data = await res.json();
+      if (!data.ok) showMessage(data.error || "Reset failed", true);
+      closeWindow();
+    });
+    const cancelButton = el("button", {}, "Cancel");
+    cancelButton.addEventListener("click", closeWindow);
+    controls.appendChild(confirmButton);
+    controls.appendChild(cancelButton);
+    container.appendChild(controls);
+  } else if (type === "name") {
+    container.appendChild(el("h2", {}, "Your name"));
+    const input = el("input", { type: "text", maxlength: "30", placeholder: "Human" });
+    input.value = playerName;
+    const save = () => {
+      playerName = input.value;
+      sessionStorage.setItem("tw-name", playerName);
+      command("look").then(() => closeWindow());
+    };
+    const saveButton = el("button", {}, "Save");
+    saveButton.addEventListener("click", save);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") save();
+    });
+    const controls = el("div", { class: "window-controls" });
+    controls.appendChild(input);
+    controls.appendChild(saveButton);
+    container.appendChild(controls);
+    container.appendChild(closeButton());
   }
 }
 
-function paperCard(paper) {
-  const div = document.createElement("div");
-  div.className = "paper";
-  div.textContent = paper.written ? paper.content : "(blank)";
-  const author = paper.writtenByName;
-  if (author) {
-    const small = document.createElement("small");
-    small.textContent = `written by ${author}`;
-    div.appendChild(small);
-  }
-  return div;
+function handleSceneInteraction(action) {
+  if (action === "dispenser") return command("take_paper");
+  if (action === "typewriter") return openWindow("typewriter");
+  if (action === "box") return openWindow("box");
+  if (action === "reset") return openWindow("reset");
+  if (action === "self") return openWindow("name");
+  if (action.startsWith("paper:")) return openWindow("paper", action.slice(6));
 }
 
 function render(state) {
   currentState = state;
   renderScene(document.getElementById("world"), state, userId, handleSceneInteraction);
-
-  const typewriterEl = document.getElementById("typewriter-paper");
-  typewriterEl.replaceChildren();
-  if (state.typewriter) {
-    typewriterEl.appendChild(paperCard(state.typewriter));
-  } else {
-    typewriterEl.textContent = "No paper inserted.";
-  }
-
-  const me = state.users.find((u) => u.id === userId);
-  const heldEl = document.getElementById("held-paper");
-  heldEl.replaceChildren();
-  if (me && me.holding) {
-    heldEl.appendChild(paperCard(me.holding));
-  } else {
-    heldEl.textContent = "Empty — take a blank sheet from the dispenser.";
-  }
-
-  const boxEl = document.getElementById("box-papers");
-  boxEl.replaceChildren();
-  if (state.box.length === 0) {
-    boxEl.textContent = "The box is empty.";
-  }
-  for (const paper of state.box) boxEl.appendChild(paperCard(paper));
-
-  const userList = document.getElementById("user-list");
-  userList.replaceChildren();
-  for (const user of state.users) {
-    const li = document.createElement("li");
-    const icon = user.kind === "ai" ? "AI" : "Human";
-    li.textContent = `[${icon}] ${user.name}${user.id === userId ? " (you)" : ""}${user.holding ? " — holding a sheet" : ""}`;
-    userList.appendChild(li);
-  }
+  renderWindow();
 }
-
-const typeInput = document.getElementById("type-text");
-function submitType() {
-  const text = typeInput.value;
-  if (!text) return;
-  command("type", { text }).then((data) => {
-    if (data.ok) typeInput.value = "";
-  });
-}
-document.getElementById("type-submit").addEventListener("click", submitType);
-typeInput.addEventListener("keydown", (event) => {
-  if (event.key === "Enter") submitType();
-});
-
-document.getElementById("reset-world").addEventListener("click", async () => {
-  if (!confirm("Reset the world? This clears all papers and participants.")) return;
-  const res = await fetch("/api/reset", { method: "POST" });
-  const data = await res.json();
-  if (!data.ok) showMessage(data.error || "Reset failed", true);
-});
 
 new EventSource("/api/events").onmessage = (event) => render(JSON.parse(event.data));

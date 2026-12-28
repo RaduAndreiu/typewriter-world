@@ -25,16 +25,45 @@ function makeInteractive(node, action, onInteract) {
   return node;
 }
 
+function sheet(paper, x, y, width, height) {
+  const written = Boolean(paper?.written);
+  const parts = [
+    el("rect", { x, y, width, height, rx: 2, class: written ? "sheet written" : "sheet blank" }),
+  ];
+  if (written) {
+    const lines = height >= 20 ? 3 : 1;
+    for (let i = 0; i < lines; i++) {
+      parts.push(
+        el("rect", {
+          x: x + 6,
+          y: y + 8 + i * 8,
+          width: Math.max(width - 12, 4),
+          height: 2,
+          class: "sheet-line",
+        }),
+      );
+    }
+  }
+  return group({}, parts);
+}
+
 export function renderScene(svg, state, userId, onInteract) {
   svg.replaceChildren();
   svg.appendChild(el("rect", { x: 8, y: 8, width: 784, height: 484, rx: 14, class: "floor" }));
+
+  const resetButton = group({ transform: "translate(370,30)" }, [
+    el("rect", { width: 60, height: 40, rx: 6, class: "reset-base" }),
+    el("circle", { cx: 30, cy: 20, r: 12, class: "reset-button" }),
+    el("text", { x: 30, y: 58, class: "scene-label", "text-anchor": "middle" }, "Reset"),
+  ]);
+  svg.appendChild(makeInteractive(resetButton, "reset", onInteract));
 
   svg.appendChild(
     makeInteractive(
       group({ transform: "translate(50,50)" }, [
         el("rect", { width: 130, height: 100, rx: 10, class: "machine" }),
         el("rect", { x: 20, y: 20, width: 90, height: 14, rx: 3, class: "slot" }),
-        el("rect", { x: 25, y: 45, width: 80, height: 30, rx: 2, class: "sheet" }),
+        sheet(null, 25, 45, 80, 30),
         el("text", { x: 65, y: 125, class: "scene-label", "text-anchor": "middle" }, "Dispenser"),
       ]),
       "dispenser",
@@ -42,9 +71,9 @@ export function renderScene(svg, state, userId, onInteract) {
     ),
   );
 
-  const boxedSheets = state.box.slice(0, 3).map((_, i) =>
-    el("rect", { x: 25 + i * 5, y: 40 - i * 4, width: 80, height: 10, rx: 2, class: "sheet" }),
-  );
+  const boxedSheets = state.box
+    .slice(0, 3)
+    .map((paper, i) => sheet(paper, 25 + i * 5, 40 - i * 4, 80, 10));
   svg.appendChild(
     makeInteractive(
       group({ transform: "translate(620,50)" }, [
@@ -70,8 +99,8 @@ export function renderScene(svg, state, userId, onInteract) {
   if (state.typewriter) {
     typewriter.appendChild(
       makeInteractive(
-        el("rect", { x: 35, y: -28, width: 90, height: 42, rx: 2, class: "sheet" }),
-        "typewriter-paper",
+        sheet(state.typewriter, 35, -28, 90, 42),
+        `paper:${state.typewriter.id}`,
         onInteract,
       ),
     );
@@ -90,13 +119,20 @@ export function renderScene(svg, state, userId, onInteract) {
     const y = 380 + Math.floor(i / 5) * 70;
     const classes = ["avatar", user.kind === "ai" ? "ai" : "human"];
     if (user.id === userId) classes.push("you");
-    const parts = [
+    const avatarGroup = group({}, [
       el("circle", { cx: x, cy: y, r: 20, class: classes.join(" ") }),
       el("text", { x, y: y + 38, class: "avatar-name" }, user.name),
-    ];
+    ]);
     if (user.holding) {
-      parts.push(el("rect", { x: x + 26, y: y - 12, width: 16, height: 22, rx: 2, class: "sheet" }));
+      avatarGroup.appendChild(
+        makeInteractive(
+          sheet(user.holding, x + 26, y - 12, 16, 22),
+          `paper:${user.holding.id}`,
+          onInteract,
+        ),
+      );
     }
-    svg.appendChild(group({}, parts));
+    if (user.id === userId) makeInteractive(avatarGroup, "self", onInteract);
+    svg.appendChild(avatarGroup);
   });
 }

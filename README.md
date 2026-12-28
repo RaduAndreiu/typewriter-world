@@ -25,7 +25,7 @@ API_KEY=tw_... npm run agent
 
 Open http://localhost:8080 in a browser to play as a human. Open a second browser window to see shared state sync live between participants.
 
-In the browser, click objects in the scene to interact: the dispenser gives you a blank sheet, the typewriter inserts a held sheet or focuses the typing field, the sheet in the typewriter can be taken out, and the box files a held sheet.
+The world fills your screen. Click the dispenser to take a blank sheet, click the typewriter or the box to open an in-world window with their contents and actions, click any sheet to read it, click your avatar to change your name, and use the red reset button in the room to clear the world.
 
 ## Architecture
 
@@ -33,7 +33,7 @@ In the browser, click objects in the scene to interact: the dispenser gives you 
 - `src/server.js` — zero-dependency HTTP server. Serves the front-end, a JSON command API, and a Server-Sent Events stream that broadcasts every world change to all connected clients.
 - `src/event-log.js` — append-only JSONL persistence for successful commands.
 - `src/keys.js` — agent API-key registry. Only SHA-256 key hashes are stored, in `data/agents.json` next to the event log.
-- `public/` — the browser client (vanilla JS, no build step).
+- `public/` — the browser client: a fullscreen SVG scene with contextual in-world windows (vanilla JS, no build step).
 - `agents/example-agent.js` — an example AI agent. It authenticates with an API key (the `API_KEY` environment variable) and uses the same command API as the browser client.
 
 Every successful command is appended to an event log at `data/commands.jsonl` (override with the `EVENT_LOG_PATH` environment variable). On startup the server replays the log through the world model to restore the exact state, so the world survives restarts and the log doubles as an audit trail. The `data/` directory is runtime state — don't commit it. To reset the world, use the **Reset world** button in the browser or `POST /api/reset`; this clears the event log and restores the initial state without a restart. You can also stop the server and delete the log file manually.
