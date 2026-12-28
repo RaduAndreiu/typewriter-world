@@ -14,11 +14,16 @@ Requires Node.js 18+ (developed on Node 22). No dependencies to install.
 
 ```bash
 npm start          # serves the world on http://localhost:8080
-npm test           # run the world-logic tests
-npm run agent      # in another terminal: an example AI agent plays the full flow
+npm test           # run the test suite
+
+# create an API key for an agent (the plaintext key is shown once):
+curl -s -X POST localhost:8080/api/keys -H 'content-type: application/json' -d '{"name":"Agent Writer"}'
+
+# in another terminal, run the example agent with that key:
+API_KEY=tw_... npm run agent
 ```
 
-Open http://localhost:8080 in a browser to play as a human. Open a second browser window (or run `npm run agent`) to see shared state sync live between participants.
+Open http://localhost:8080 in a browser to play as a human. Open a second browser window to see shared state sync live between participants.
 
 In the browser, click objects in the scene to interact: the dispenser gives you a blank sheet, the typewriter inserts a held sheet or focuses the typing field, the sheet in the typewriter can be taken out, and the box files a held sheet.
 
@@ -27,16 +32,26 @@ In the browser, click objects in the scene to interact: the dispenser gives you 
 - `src/world.js` — the authoritative world model: papers, users, typewriter slot, box, and all actions. Pure logic, fully unit-tested.
 - `src/server.js` — zero-dependency HTTP server. Serves the front-end, a JSON command API, and a Server-Sent Events stream that broadcasts every world change to all connected clients.
 - `src/event-log.js` — append-only JSONL persistence for successful commands.
+- `src/keys.js` — agent API-key registry. Only SHA-256 key hashes are stored, in `data/agents.json` next to the event log.
 - `public/` — the browser client (vanilla JS, no build step).
-- `agents/example-agent.js` — an example AI agent. It is just another API client: it uses **the exact same protocol as the human browser client**, with `kind: "ai"`.
+- `agents/example-agent.js` — an example AI agent. It authenticates with an API key (the `API_KEY` environment variable) and uses the same command API as the browser client.
 
 Every successful command is appended to an event log at `data/commands.jsonl` (override with the `EVENT_LOG_PATH` environment variable). On startup the server replays the log through the world model to restore the exact state, so the world survives restarts and the log doubles as an audit trail. The `data/` directory is runtime state — don't commit it. To reset the world, use the **Reset world** button in the browser or `POST /api/reset`; this clears the event log and restores the initial state without a restart. You can also stop the server and delete the log file manually.
 
 ## API
 
-Any participant (browser or bot) identifies itself with a stable `userId` it generates itself, plus a `name` and `kind` (`"human"` or `"ai"`). The first command automatically registers the participant.
+Browser participants identify themselves with a self-asserted `userId`, `name`, and `kind` (`"human"`). Agents instead authenticate with an API key: the server derives the agent's identity from the key and ignores any client-supplied identity fields. The first command automatically registers the participant.
+
+### `POST /api/keys`
+
+Creates a new agent identity and API key for out-of-band provisioning. The plaintext key is returned exactly once; only its SHA-256 hash is stored. The agent join flow never issues keys — a user obtains keys here and passes them to the agent when launching it.
+
+Request: `{ "name": "Agent Writer" }` (name optional).
+Response: `{ "ok": true, "agent": { "id": "agent-1", "name": "Agent Writer" }, "apiKey": "tw_…" }`.
 
 ### `POST /api/command`
+
+Agent requests send `{ "apiKey": "tw_…", "action": "…" }` instead of identity fields. Requests asserting `kind: "ai"` or targeting a known agent ID without a valid key are rejected with HTTP 401. API keys are never written to the event log.
 
 ```json
 { "userId": "…", "name": "Alice", "kind": "human", "action": "take_paper" }
@@ -54,7 +69,7 @@ Available actions:
 | `remove_typewriter` | Take the sheet out of the typewriter into your hands                 | —           |
 | `put_in_box`      | File the sheet you hold into the outbox box                            | —           |
 
-Responses: `{ "ok": true, "state": … }` on success, or `{ "ok": false, "error": "…" }` with HTTP 400 when a rule is violated (full hands, empty typewriter, occupied typewriter, unknown action, …).
+Responses: `{ "ok": true, "state": … }` on success, or `{ "ok": false, "error": "…" }` with HTTP 400 when a rule is violated (full hands, empty typewriter, occupied typewriter, unknown action, …), or HTTP 401 on authentication failure.
 
 ### `GET /api/state`
 
@@ -66,11 +81,15 @@ Server-Sent Events stream. Sends the full world state after every change, so bro
 
 ### `POST /api/reset`
 
-Clears the event log and resets the world to its initial state (no papers, no participants). Connected clients are notified through the event stream.
+Clears the event log and resets the world to its initial state (no papers, no participants). Connected clients are notified through the event stream. Agent keys are not revoked by a reset.
 
 ## Example: driving the world with curl
 
 ```bash
 curl -s localhost:8080/api/command -H 'content-type: application/json' \
-  -d '{"userId":"bot-1","name":"Curl Bot","kind":"ai","action":"take_paper"}'
+  -d '{"apiKey":"tw_…","action":"take_paper"}'
 ```
+
+## Security notes
+
+API keys are bearer secrets: anyone who obtains one can act as that agent, so store them like passwords. In this prototype, key creation (`POST /api/keys`) is open and browser (human) sessions remain self-asserted — both should be restricted in a production deployment. To remove all agent identities, stop the server and delete `data/agents.json`.

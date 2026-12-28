@@ -3,14 +3,15 @@ import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createEventLog } from "./event-log.js";
+import { createKeyRegistry } from "./keys.js";
 import { createWorld } from "./world.js";
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 const port = Number(process.env.PORT || 8080);
 const world = createWorld();
-const eventLog = createEventLog(
-  process.env.EVENT_LOG_PATH || path.join(publicDir, "..", "data", "commands.jsonl"),
-);
+const eventLogPath = process.env.EVENT_LOG_PATH || path.join(publicDir, "..", "data", "commands.jsonl");
+const eventLog = createEventLog(eventLogPath);
+const keyRegistry = createKeyRegistry(path.join(path.dirname(eventLogPath), "agents.json"));
 const eventStreams = new Set();
 
 for (const command of eventLog.load()) {
@@ -54,22 +55,34 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, world.snapshot());
     }
 
+    if (url.pathname === "/api/keys" && req.method === "POST") {
+      const body = await readBody(req);
+      const name = typeof body.name === "string" && body.name ? body.name : undefined;
+      const { agent, apiKey } = keyRegistry.create(name);
+      return sendJson(res, 201, { ok: true, agent, apiKey });
+    }
+
     if (url.pathname === "/api/command" && req.method === "POST") {
       const body = await readBody(req);
+      let identity;
+      if (body.apiKey) {
+        const agent = keyRegistry.authenticate(body.apiKey);
+        if (!agent) return sendJson(res, 401, { ok: false, error: "Invalid API key." });
+        identity = { userId: agent.id, name: agent.name, kind: "ai" };
+      } else {
+        if (body.kind === "ai" || keyRegistry.hasAgent(body.userId)) {
+          return sendJson(res, 401, { ok: false, error: "Agent identities require an API key." });
+        }
+        identity = { userId: body.userId, name: body.name, kind: body.kind };
+      }
       let state;
       try {
-        state = world.dispatch(body);
+        state = world.dispatch({ ...identity, action: body.action, text: body.text });
       } catch (err) {
         return sendJson(res, 400, { ok: false, error: err.message });
       }
       try {
-        eventLog.append({
-          userId: body.userId,
-          name: body.name,
-          kind: body.kind,
-          action: body.action,
-          text: body.text,
-        });
+        eventLog.append({ ...identity, action: body.action, text: body.text });
       } catch (err) {
         console.error(`Could not persist command: ${err.message}`);
       }
