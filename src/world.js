@@ -1,9 +1,11 @@
 export function createWorld() {
   const papers = new Map();
   const users = new Map();
-  const box = [];
+  const inbox = [];
+  const outbox = [];
+  const trash = [];
+  const typewriters = { human: null, agent: null };
   const subscribers = new Set();
-  let typewriterPaperId = null;
   let nextPaperNumber = 1;
 
   function publicPaper(paper) {
@@ -19,8 +21,13 @@ export function createWorld() {
 
   function snapshot() {
     return {
-      typewriter: typewriterPaperId ? publicPaper(papers.get(typewriterPaperId)) : null,
-      box: box.map((id) => publicPaper(papers.get(id))),
+      typewriters: {
+        human: typewriters.human ? publicPaper(papers.get(typewriters.human)) : null,
+        agent: typewriters.agent ? publicPaper(papers.get(typewriters.agent)) : null,
+      },
+      inbox: inbox.map((id) => publicPaper(papers.get(id))),
+      outbox: outbox.map((id) => publicPaper(papers.get(id))),
+      trash: trash.map((id) => publicPaper(papers.get(id))),
       users: [...users.values()].map((user) => ({
         id: user.id,
         name: user.name,
@@ -29,7 +36,6 @@ export function createWorld() {
       })),
       stats: {
         papersDispensed: nextPaperNumber - 1,
-        papersInBox: box.length,
       },
     };
   }
@@ -66,6 +72,17 @@ export function createWorld() {
     return papers.get(user.holding);
   }
 
+  function roomOf(user) {
+    return user.kind === "ai" ? "agent" : "human";
+  }
+
+  function boxContents(box) {
+    if (box === "inbox") return inbox;
+    if (box === "outbox") return outbox;
+    if (box === "trash") return trash;
+    throw new Error(`Unknown box "${box}".`);
+  }
+
   const actions = {
     join() {},
     look() {},
@@ -83,38 +100,61 @@ export function createWorld() {
     },
     insert_typewriter(user) {
       const paper = heldPaper(user);
-      if (typewriterPaperId) throw new Error("The typewriter already contains a paper.");
-      typewriterPaperId = paper.id;
+      const room = roomOf(user);
+      if (typewriters[room]) throw new Error("The typewriter already contains a paper.");
+      typewriters[room] = paper.id;
       user.holding = null;
     },
     type(user, { text }) {
-      if (!typewriterPaperId) throw new Error("The typewriter has no paper in it.");
+      const room = roomOf(user);
+      const id = typewriters[room];
+      if (!id) throw new Error("The typewriter has no paper in it.");
       if (typeof text !== "string" || text.length === 0) throw new Error("Type some text first.");
-      const paper = papers.get(typewriterPaperId);
+      const paper = papers.get(id);
       paper.content += text;
       paper.writtenBy = user.id;
       paper.writtenByName = user.name;
     },
     remove_typewriter(user) {
-      if (!typewriterPaperId) throw new Error("The typewriter is empty.");
+      const room = roomOf(user);
+      const id = typewriters[room];
+      if (!id) throw new Error("The typewriter is empty.");
       if (user.holding) throw new Error(`${user.name}'s hands are full. Put the paper down first.`);
-      user.holding = typewriterPaperId;
-      typewriterPaperId = null;
+      user.holding = id;
+      typewriters[room] = null;
     },
-    put_in_box(user) {
+    put_in_box(user, { box }) {
       const paper = heldPaper(user);
-      box.push(paper.id);
+      const contents = boxContents(box);
+      const allowed = { inbox: "human", outbox: "ai", trash: "human" }[box];
+      if (allowed !== user.kind) throw new Error(`${user.name} cannot put papers in the ${box}.`);
+      contents.push(paper.id);
       user.holding = null;
+    },
+    take_from_box(user, { box, paperId }) {
+      const contents = boxContents(box);
+      const allowed = { inbox: "ai", outbox: "human", trash: "human" }[box];
+      if (allowed !== user.kind) throw new Error(`${user.name} cannot take papers from the ${box}.`);
+      if (user.holding) throw new Error(`${user.name}'s hands are full. Put the paper down first.`);
+      const id = paperId || contents[0];
+      if (!id || !contents.includes(id)) throw new Error(`There is no paper to take from the ${box}.`);
+      contents.splice(contents.indexOf(id), 1);
+      user.holding = id;
+    },
+    empty_trash(user) {
+      if (user.kind !== "human") throw new Error("Only humans can empty the trash.");
+      for (const id of trash) papers.delete(id);
+      trash.length = 0;
     },
   };
 
-  function dispatch({ userId, name, kind, action, text }) {
+  function dispatch({ userId, name, kind, action, text, box, paperId }) {
     if (typeof userId !== "string" || userId.length === 0) throw new Error("userId is required.");
     if (!actions[action]) throw new Error(`Unknown action "${action}".`);
     const backup = users.has(userId) ? { ...users.get(userId) } : null;
     const user = registerUser({ userId, name, kind });
     try {
-      actions[action](user, { text });
+      actions[action](user, { text, box, paperId });
     } catch (err) {
       if (backup) users.set(userId, backup);
       else users.delete(userId);
@@ -127,11 +167,16 @@ export function createWorld() {
   function reset() {
     papers.clear();
     users.clear();
-    box.length = 0;
-    typewriterPaperId = null;
+    inbox.length = 0;
+    outbox.length = 0;
+    trash.length = 0;
+    typewriters.human = null;
+    typewriters.agent = null;
     nextPaperNumber = 1;
     emit();
   }
+
+  reset();
 
   return { dispatch, snapshot, subscribe, reset };
 }

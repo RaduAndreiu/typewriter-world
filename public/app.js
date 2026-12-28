@@ -42,9 +42,13 @@ async function command(action, extra = {}) {
 }
 
 function findPaper(state, paperId) {
-  if (state.typewriter?.id === paperId) return state.typewriter;
-  const boxed = state.box.find((paper) => paper.id === paperId);
-  if (boxed) return boxed;
+  for (const paper of [state.typewriters.human, state.typewriters.agent]) {
+    if (paper?.id === paperId) return paper;
+  }
+  for (const box of [state.inbox, state.outbox, state.trash]) {
+    const found = box.find((paper) => paper.id === paperId);
+    if (found) return found;
+  }
   for (const user of state.users) {
     if (user.holding?.id === paperId) return user.holding;
   }
@@ -86,6 +90,45 @@ function closeWindow() {
   container.replaceChildren();
 }
 
+function renderBoxWindow(container, box, me) {
+  const state = currentState;
+  const titles = { inbox: "Agent Inbox", outbox: "Agent Outbox", trash: "Trash" };
+  const papers = state[box];
+  container.appendChild(el("h2", {}, `${titles[box]} (${papers.length})`));
+  if (papers.length === 0) container.appendChild(el("p", {}, "Empty."));
+
+  const list = el("div", { class: "paper-list" });
+  const canTake = box === "outbox" || box === "trash";
+  for (const paper of papers) {
+    const row = el("div", { class: "paper-row" });
+    row.appendChild(paperView(paper));
+    row.addEventListener("click", () => openWindow("paper", paper.id));
+    if (canTake) {
+      const takeButton = el("button", {}, "Take");
+      takeButton.addEventListener("click", (event) => {
+        event.stopPropagation();
+        command("take_from_box", { box, paperId: paper.id });
+      });
+      row.appendChild(takeButton);
+    }
+    list.appendChild(row);
+  }
+  container.appendChild(list);
+
+  const canPut = box === "inbox" || box === "trash";
+  if (me?.holding && canPut) {
+    const putButton = el("button", {}, box === "trash" ? "Put held sheet in trash" : "Put held sheet in inbox");
+    putButton.addEventListener("click", () => command("put_in_box", { box }));
+    container.appendChild(putButton);
+  }
+  if (box === "trash" && state.trash.length > 0) {
+    const emptyButton = el("button", { class: "danger" }, "Empty trash");
+    emptyButton.addEventListener("click", () => command("empty_trash"));
+    container.appendChild(emptyButton);
+  }
+  container.appendChild(closeButton());
+}
+
 function renderWindow() {
   if (!currentWindow || !currentState) return;
   const container = document.getElementById("window");
@@ -95,9 +138,10 @@ function renderWindow() {
   const me = state.users.find((user) => user.id === userId);
 
   if (type === "typewriter") {
+    const paper = state.typewriters.human;
     container.appendChild(el("h2", {}, "Typewriter"));
-    if (state.typewriter) {
-      container.appendChild(paperView(state.typewriter));
+    if (paper) {
+      container.appendChild(paperView(paper));
       const input = el("input", { type: "text", placeholder: "Type text…", maxlength: "500" });
       const typeButton = el("button", {}, "Type");
       const submit = () => {
@@ -128,23 +172,8 @@ function renderWindow() {
       }
     }
     container.appendChild(closeButton());
-  } else if (type === "box") {
-    container.appendChild(el("h2", {}, `Outbox (${state.box.length})`));
-    if (state.box.length === 0) container.appendChild(el("p", {}, "The box is empty."));
-    const list = el("div", { class: "paper-list" });
-    for (const paper of state.box) {
-      const row = el("div", { class: "paper-row" });
-      row.appendChild(paperView(paper));
-      row.addEventListener("click", () => openWindow("paper", paper.id));
-      list.appendChild(row);
-    }
-    container.appendChild(list);
-    if (me?.holding) {
-      const fileButton = el("button", {}, "Put held sheet in box");
-      fileButton.addEventListener("click", () => command("put_in_box"));
-      container.appendChild(fileButton);
-    }
-    container.appendChild(closeButton());
+  } else if (type === "inbox" || type === "outbox" || type === "trash") {
+    renderBoxWindow(container, type, me);
   } else if (type === "paper") {
     container.appendChild(el("h2", {}, "Paper"));
     const paper = findPaper(state, paperId);
@@ -192,7 +221,7 @@ function renderWindow() {
 function handleSceneInteraction(action) {
   if (action === "dispenser") return command("take_paper");
   if (action === "typewriter") return openWindow("typewriter");
-  if (action === "box") return openWindow("box");
+  if (action === "inbox" || action === "outbox" || action === "trash") return openWindow(action);
   if (action === "reset") return openWindow("reset");
   if (action === "self") return openWindow("name");
   if (action.startsWith("paper:")) return openWindow("paper", action.slice(6));

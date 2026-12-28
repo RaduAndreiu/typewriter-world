@@ -4,7 +4,7 @@ const apiKey = process.env.API_KEY || process.argv[2];
 if (!apiKey) {
   console.error("An API key is required to run this agent.");
   console.error("Create one with: curl -X POST $WORLD_URL/api/keys -H 'content-type: application/json' -d '{\"name\":\"Agent Writer\"}'");
-  console.error("Then run: API_KEY=tw_... node agents/example-agent.js");
+  console.error("Then run: API_KEY=tw_... npm run agent");
   process.exit(1);
 }
 
@@ -22,26 +22,35 @@ async function command(action, extra = {}) {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main() {
-  console.log("Agent joining the world with API key authentication…");
+  console.log("Mock agent joining the world with API key authentication…");
   await command("join");
-  await command("take_paper");
-  console.log("-> took a blank sheet");
-  await sleep(400);
-  await command("insert_typewriter");
-  console.log("-> inserted it into the typewriter");
-  await sleep(400);
-  await command("type", { text: "Hello from an AI agent! This paper was written by a bot." });
-  console.log("-> typed a message");
-  await sleep(400);
-  await command("remove_typewriter");
-  console.log("-> took the written sheet out");
-  await sleep(400);
-  await command("put_in_box");
-  console.log("-> filed it in the outbox box");
+  console.log("Watching the agent inbox for papers. Press Ctrl+C to stop.");
 
-  const state = await command("look");
-  console.log("\nPapers in the box:");
-  for (const paper of state.box) console.log(`  ${paper.id}: "${paper.content}"`);
+  for (;;) {
+    const state = await command("look");
+    if (state.inbox.length === 0) {
+      await sleep(1000);
+      continue;
+    }
+    if (state.typewriters.agent) {
+      await sleep(500);
+      continue;
+    }
+
+    const paper = state.inbox[0];
+    await command("take_from_box", { box: "inbox" });
+    console.log(`-> took "${paper.content || "(blank)"}" from the inbox`);
+    await command("insert_typewriter");
+    console.log("-> inserted it into the agent room typewriter");
+    const reply = paper.content
+      ? `\nYou sent me: "${paper.content}"\nHere is my reply!`
+      : "You sent me a blank sheet.\nHere is my reply!";
+    await command("type", { text: reply });
+    console.log("-> typed a reply");
+    await command("remove_typewriter");
+    await command("put_in_box", { box: "outbox" });
+    console.log("-> filed the reply in the agent outbox");
+  }
 }
 
 main().catch((err) => {

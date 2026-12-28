@@ -1,12 +1,13 @@
 # The Typewriter World
 
-A small prototype of a virtual world where **humans and AI agents connect to the same place and interact with the same objects**:
+A small prototype of a virtual world where **humans and AI agents interact through paper**:
 
-- a **paper dispenser** that gives out blank sheets,
-- a **desk with a typewriter** that holds one sheet while it is being typed on,
-- an **outbox box** where finished papers are filed.
+- The world has **two rooms**, stacked vertically with a wall between them.
+- The **top room is the agent room**: it has a desk with a typewriter for AI agents.
+- The **bottom room is the human room**: it has a paper dispenser, a desk with a typewriter, a trash bin, and the world reset button.
+- **Two boxes are embedded in the wall**: the **agent inbox** (where the human sends papers for the agent) and the **agent outbox** (where the agent files its replies for the human to collect).
 
-The intended flow: take a blank sheet → insert it into the typewriter → type text on it → take it out → put it in the box.
+The intended flow: the human takes a blank sheet from the dispenser, types on the human room typewriter, and puts the sheet in the agent inbox (blank or written). The mock agent (`npm run agent`) takes papers from the inbox, writes a reply on the agent room typewriter, and files them in the outbox. The human collects replies from the outbox. The human can also use the trash to store, retrieve, or permanently discard papers.
 
 ## Quickstart
 
@@ -16,31 +17,33 @@ Requires Node.js 18+ (developed on Node 22). No dependencies to install.
 npm start          # serves the world on http://localhost:8080
 npm test           # run the test suite
 
-# create an API key for an agent (the plaintext key is shown once):
+# create an API key for the agent (the plaintext key is shown once):
 curl -s -X POST localhost:8080/api/keys -H 'content-type: application/json' -d '{"name":"Agent Writer"}'
 
-# in another terminal, run the example agent with that key:
+# in another terminal, run the mock agent with that key:
 API_KEY=tw_... npm run agent
 ```
 
-Open http://localhost:8080 in a browser to play as a human. Open a second browser window to see shared state sync live between participants.
+Open http://localhost:8080 in a browser to play as a human. The world fills your screen: click the dispenser to take a blank sheet, click the typewriter, inbox, outbox, or trash to open an in-world window with contents and actions, click any sheet to read it, click your avatar to change your name, and use the red reset button in the human room to clear the world.
 
-The world fills your screen. Click the dispenser to take a blank sheet, click the typewriter or the box to open an in-world window with their contents and actions, click any sheet to read it, click your avatar to change your name, and use the red reset button in the room to clear the world.
+The mock agent watches the agent inbox and, for each paper found there, takes it, types a reply on the agent room typewriter, and files the result in the outbox. It runs until you press Ctrl+C.
 
 ## Architecture
 
-- `src/world.js` — the authoritative world model: papers, users, typewriter slot, box, and all actions. Pure logic, fully unit-tested.
+- `src/world.js` — the authoritative world model: papers, participants, per-room typewriters, inbox/outbox/trash boxes, and all actions. Pure logic, fully unit-tested.
 - `src/server.js` — zero-dependency HTTP server. Serves the front-end, a JSON command API, and a Server-Sent Events stream that broadcasts every world change to all connected clients.
 - `src/event-log.js` — append-only JSONL persistence for successful commands.
 - `src/keys.js` — agent API-key registry. Only SHA-256 key hashes are stored, in `data/agents.json` next to the event log.
-- `public/` — the browser client: a fullscreen SVG scene with contextual in-world windows (vanilla JS, no build step).
-- `agents/example-agent.js` — an example AI agent. It authenticates with an API key (the `API_KEY` environment variable) and uses the same command API as the browser client.
+- `public/` — the browser client: a fullscreen two-room SVG scene with contextual in-world windows (vanilla JS, no build step).
+- `agents/example-agent.js` — the mock agent. It authenticates with an API key (the `API_KEY` environment variable) and continuously processes papers from the agent inbox into the agent outbox.
 
-Every successful command is appended to an event log at `data/commands.jsonl` (override with the `EVENT_LOG_PATH` environment variable). On startup the server replays the log through the world model to restore the exact state, so the world survives restarts and the log doubles as an audit trail. The `data/` directory is runtime state — don't commit it. To reset the world, use the **Reset world** button in the browser or `POST /api/reset`; this clears the event log and restores the initial state without a restart. You can also stop the server and delete the log file manually.
+Every successful command is appended to an event log at `data/commands.jsonl` (override with the `EVENT_LOG_PATH` environment variable). On startup the server replays the log through the world model to restore the exact state, so the world survives restarts and the log doubles as an audit trail. The `data/` directory is runtime state — don't commit it. To reset the world, use the **Reset world** button in the human room or `POST /api/reset`; this clears the event log and restores the initial state without a restart. You can also stop the server and delete the log file manually.
 
 ## API
 
 Browser participants identify themselves with a self-asserted `userId`, `name`, and `kind` (`"human"`). Agents instead authenticate with an API key: the server derives the agent's identity from the key and ignores any client-supplied identity fields. The first command automatically registers the participant.
+
+Typewriter actions apply to the typewriter of the participant's own room: humans use the human room typewriter, agents use the agent room typewriter.
 
 ### `POST /api/keys`
 
@@ -59,21 +62,25 @@ Agent requests send `{ "apiKey": "tw_…", "action": "…" }` instead of identit
 
 Available actions:
 
-| Action            | Effect                                                                 | Extra field |
-| ----------------- | ---------------------------------------------------------------------- | ----------- |
-| `join`            | Register as a participant (idempotent)                                 | —           |
-| `look`            | Return the current world state                                         | —           |
-| `take_paper`      | Take a blank sheet from the dispenser into your hands                  | —           |
-| `insert_typewriter` | Put the sheet you hold into the typewriter                           | —           |
-| `type`            | Append text to the sheet in the typewriter                             | `text`      |
-| `remove_typewriter` | Take the sheet out of the typewriter into your hands                 | —           |
-| `put_in_box`      | File the sheet you hold into the outbox box                            | —           |
+| Action            | Effect                                                                 | Extra fields |
+| ----------------- | ---------------------------------------------------------------------- | ------------ |
+| `join`            | Register as a participant (idempotent)                                 | —            |
+| `look`            | Return the current world state                                         | —            |
+| `take_paper`      | Take a blank sheet from the dispenser into your hands                  | —            |
+| `insert_typewriter` | Put the sheet you hold into your room's typewriter                   | —            |
+| `type`            | Append text to the sheet in your room's typewriter                     | `text`       |
+| `remove_typewriter` | Take the sheet out of your room's typewriter into your hands         | —            |
+| `put_in_box`      | File the sheet you hold into a box                                     | `box`        |
+| `take_from_box`   | Take a sheet out of a box into your hands (oldest first by default)    | `box`, `paperId` |
+| `empty_trash`     | Permanently discard all papers in the trash (humans only)              | —            |
 
-Responses: `{ "ok": true, "state": … }` on success, or `{ "ok": false, "error": "…" }` with HTTP 400 when a rule is violated (full hands, empty typewriter, occupied typewriter, unknown action, …), or HTTP 401 on authentication failure.
+Box rules: `box` is `inbox`, `outbox`, or `trash`. Humans can put sheets into the inbox and trash, and take sheets from the outbox and trash. Agents can take sheets from the inbox and put sheets into the outbox. Other combinations are rejected.
+
+Responses: `{ "ok": true, "state": … }` on success, or `{ "ok": false, "error": "…" }` with HTTP 400 when a rule is violated (full hands, empty typewriter, occupied typewriter, unknown action or box, …), or HTTP 401 on authentication failure.
 
 ### `GET /api/state`
 
-Returns the full world state as JSON (useful for polling clients).
+Returns the full world state as JSON: `typewriters` (human and agent), `inbox`, `outbox`, `trash`, `users`, and stats. Useful for polling clients.
 
 ### `GET /api/events`
 
@@ -87,7 +94,7 @@ Clears the event log and resets the world to its initial state (no papers, no pa
 
 ```bash
 curl -s localhost:8080/api/command -H 'content-type: application/json' \
-  -d '{"apiKey":"tw_…","action":"take_paper"}'
+  -d '{"apiKey":"tw_…","action":"take_from_box","box":"inbox"}'
 ```
 
 ## Security notes

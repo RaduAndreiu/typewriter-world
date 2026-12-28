@@ -253,3 +253,34 @@ button:hover {
 .interactive:hover {
   opacity: 0.85;
 }
+
+.agent-floor {
+  fill: #232a33;
+}
+
+.human-floor {
+  fill: #2f2417;
+}
+
+.wall {
+  fill: #241a12;
+  stroke: #4a3826;
+  stroke-width: 2;
+}
+
+.box-label {
+  fill: #f0e6d2;
+  font-size: 14px;
+  font-family: "Courier New", Courier, monospace;
+  text-anchor: middle;
+}
+
+.trash {
+  fill: #3f4a3a;
+  stroke: #5a6b4a;
+  stroke-width: 2;
+}
+
+.trash-lid {
+  fill: #2c352a;
+}
