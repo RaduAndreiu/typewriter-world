@@ -32,7 +32,7 @@ test("replaying the log rebuilds the exact same world", () => {
     { userId: "h", action: "insert_typewriter" },
     { userId: "h", action: "type", text: "Hello" },
     { userId: "h", action: "remove_typewriter" },
-    { userId: "h", action: "put_in_box" },
+    { userId: "h", action: "put_in_box", box: "inbox" },
     { userId: "bot", name: "Bot", kind: "ai", action: "take_paper" },
   ];
   for (const command of commands) {

@@ -77,12 +77,24 @@ const server = http.createServer(async (req, res) => {
       }
       let state;
       try {
-        state = world.dispatch({ ...identity, action: body.action, text: body.text });
+        state = world.dispatch({
+          ...identity,
+          action: body.action,
+          text: body.text,
+          box: body.box,
+          paperId: body.paperId,
+        });
       } catch (err) {
         return sendJson(res, 400, { ok: false, error: err.message });
       }
       try {
-        eventLog.append({ ...identity, action: body.action, text: body.text });
+        eventLog.append({
+          ...identity,
+          action: body.action,
+          text: body.text,
+          box: body.box,
+          paperId: body.paperId,
+        });
       } catch (err) {
         console.error(`Could not persist command: ${err.message}`);
       }
