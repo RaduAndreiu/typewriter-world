@@ -40,6 +40,17 @@ export function createWorld() {
     };
   }
 
+  function agentSnapshot(agentId) {
+    const state = snapshot();
+    const me = state.users.find((user) => user.id === agentId) ?? null;
+    return {
+      typewriters: { agent: state.typewriters.agent },
+      inbox: state.inbox,
+      outbox: state.outbox,
+      users: me ? [me] : [],
+    };
+  }
+
   function emit() {
     const state = snapshot();
     for (const subscriber of subscribers) subscriber(state);
@@ -181,5 +192,5 @@ export function createWorld() {
 
   reset();
 
-  return { dispatch, snapshot, subscribe, reset };
+  return { dispatch, snapshot, agentSnapshot, subscribe, reset };
 }

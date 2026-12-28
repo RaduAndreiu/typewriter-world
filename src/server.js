@@ -23,8 +23,10 @@ for (const command of eventLog.load()) {
 }
 
 world.subscribe((state) => {
-  const payload = `data: ${JSON.stringify(state)}\n\n`;
-  for (const res of eventStreams) res.write(payload);
+  for (const client of eventStreams) {
+    const view = client.agentId ? world.agentSnapshot(client.agentId) : state;
+    client.res.write(`data: ${JSON.stringify(view)}\n\n`);
+  }
 });
 
 const contentTypes = {
@@ -52,6 +54,12 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   try {
     if (url.pathname === "/api/state" && req.method === "GET") {
+      const apiKey = url.searchParams.get("apiKey");
+      if (apiKey) {
+        const agent = keyRegistry.authenticate(apiKey);
+        if (!agent) return sendJson(res, 401, { ok: false, error: "Invalid API key." });
+        return sendJson(res, 200, world.agentSnapshot(agent.id));
+      }
       return sendJson(res, 200, world.snapshot());
     }
 
@@ -65,9 +73,11 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/command" && req.method === "POST") {
       const body = await readBody(req);
       let identity;
+      let agentId = null;
       if (body.apiKey) {
         const agent = keyRegistry.authenticate(body.apiKey);
         if (!agent) return sendJson(res, 401, { ok: false, error: "Invalid API key." });
+        agentId = agent.id;
         identity = { userId: agent.id, name: agent.name, kind: "ai" };
       } else {
         if (body.kind === "ai" || keyRegistry.hasAgent(body.userId)) {
@@ -98,7 +108,7 @@ const server = http.createServer(async (req, res) => {
       } catch (err) {
         console.error(`Could not persist command: ${err.message}`);
       }
-      return sendJson(res, 200, { ok: true, state });
+      return sendJson(res, 200, { ok: true, state: agentId ? world.agentSnapshot(agentId) : state });
     }
 
     if (url.pathname === "/api/reset" && req.method === "POST") {
@@ -112,17 +122,26 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/events" && req.method === "GET") {
+      const apiKey = url.searchParams.get("apiKey");
+      let agentId = null;
+      if (apiKey) {
+        const agent = keyRegistry.authenticate(apiKey);
+        if (!agent) return sendJson(res, 401, { ok: false, error: "Invalid API key." });
+        agentId = agent.id;
+      }
       res.writeHead(200, {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
         Connection: "keep-alive",
       });
-      res.write(`data: ${JSON.stringify(world.snapshot())}\n\n`);
-      eventStreams.add(res);
+      const initial = agentId ? world.agentSnapshot(agentId) : world.snapshot();
+      res.write(`data: ${JSON.stringify(initial)}\n\n`);
+      const client = { res, agentId };
+      eventStreams.add(client);
       const heartbeat = setInterval(() => res.write(": heartbeat\n\n"), 25000);
       req.on("close", () => {
         clearInterval(heartbeat);
-        eventStreams.delete(res);
+        eventStreams.delete(client);
       });
       return;
     }
