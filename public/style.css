@@ -255,3 +255,16 @@ main {
 .danger:hover {
   background: #6e2c2c;
 }
+
+.interactive {
+  cursor: pointer;
+}
+
+.interactive:hover {
+  opacity: 0.85;
+}
+
+.hint {
+  color: #b7a582;
+  font-size: 0.85rem;
+}
