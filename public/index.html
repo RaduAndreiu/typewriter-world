@@ -7,47 +7,11 @@
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <header>
-    <h1>The Typewriter World</h1>
-    <p class="subtitle">A shared virtual world for humans and AI agents. Take a sheet, type a line, file it away.</p>
-    <label class="name-field">Your name
-      <input id="name-input" type="text" maxlength="30" placeholder="Human" />
-    </label>
-  </header>
-
-  <div id="message" class="message" hidden></div>
-
-  <main>
-    <section class="scene-panel">
-      <svg id="world" viewBox="0 0 800 500" role="img" aria-label="Top-down view of the typewriter world"></svg>
-      <div class="controls">
-        <input id="type-text" type="text" placeholder="Click the typewriter, then type…" maxlength="500" />
-        <button id="type-submit">Type</button>
-        <button id="reset-world" class="danger">Reset world</button>
-      </div>
-      <p class="hint">Click the dispenser to take a sheet, the typewriter to insert a held sheet or to type, the sheet in the typewriter to take it out, and the box to file a sheet.</p>
-    </section>
-
-    <aside class="side-panel">
-      <section class="station">
-        <h2>Your hands</h2>
-        <div id="held-paper" class="paper-slot"></div>
-      </section>
-      <section class="station">
-        <h2>Typewriter</h2>
-        <div id="typewriter-paper" class="paper-slot"></div>
-      </section>
-      <section class="station">
-        <h2>Outbox Box</h2>
-        <div id="box-papers"></div>
-      </section>
-      <section class="station">
-        <h2>Participants</h2>
-        <ul id="user-list"></ul>
-      </section>
-    </aside>
-  </main>
-
+  <div id="scene-container">
+    <svg id="world" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Top-down view of the typewriter world"></svg>
+    <div id="window" class="context-window" hidden></div>
+    <div id="message" class="message" hidden></div>
+  </div>
   <script type="module" src="/app.js"></script>
 </body>
 </html>
