@@ -1,11 +1,18 @@
 const base = process.env.WORLD_URL || "http://localhost:8080";
-const userId = crypto.randomUUID();
+const apiKey = process.env.API_KEY || process.argv[2];
+
+if (!apiKey) {
+  console.error("An API key is required to run this agent.");
+  console.error("Create one with: curl -X POST $WORLD_URL/api/keys -H 'content-type: application/json' -d '{\"name\":\"Agent Writer\"}'");
+  console.error("Then run: API_KEY=tw_... node agents/example-agent.js");
+  process.exit(1);
+}
 
 async function command(action, extra = {}) {
   const res = await fetch(`${base}/api/command`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ userId, name: "Agent Writer", kind: "ai", action, ...extra }),
+    body: JSON.stringify({ apiKey, action, ...extra }),
   });
   const data = await res.json();
   if (!data.ok) throw new Error(`${action} failed: ${data.error}`);
@@ -15,7 +22,7 @@ async function command(action, extra = {}) {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main() {
-  console.log("Agent Writer joining the world…");
+  console.log("Agent joining the world with API key authentication…");
   await command("join");
   await command("take_paper");
   console.log("-> took a blank sheet");
