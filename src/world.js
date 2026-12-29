@@ -1,4 +1,4 @@
-export function createWorld() {
+export function createWorld(saved = null) {
   const papers = new Map();
   const users = new Map();
   const inbox = [];
@@ -48,6 +48,18 @@ export function createWorld() {
       inbox: state.inbox,
       outbox: state.outbox,
       users: me ? [me] : [],
+    };
+  }
+
+  function exportState() {
+    return {
+      papers: [...papers.values()],
+      users: [...users.values()],
+      inbox: [...inbox],
+      outbox: [...outbox],
+      trash: [...trash],
+      typewriters: { ...typewriters },
+      nextPaperNumber,
     };
   }
 
@@ -190,7 +202,17 @@ export function createWorld() {
     emit();
   }
 
-  reset();
+  if (saved) {
+    for (const paper of saved.papers ?? []) papers.set(paper.id, paper);
+    for (const user of saved.users ?? []) users.set(user.id, user);
+    inbox.push(...(saved.inbox ?? []));
+    outbox.push(...(saved.outbox ?? []));
+    trash.push(...(saved.trash ?? []));
+    Object.assign(typewriters, saved.typewriters ?? {});
+    nextPaperNumber = saved.nextPaperNumber ?? nextPaperNumber;
+  } else {
+    reset();
+  }
 
-  return { dispatch, snapshot, agentSnapshot, subscribe, reset };
+  return { dispatch, snapshot, agentSnapshot, exportState, subscribe, reset };
 }
