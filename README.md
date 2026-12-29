@@ -32,12 +32,12 @@ The mock agent watches the agent inbox and, for each paper found there, takes it
 
 - `src/world.js` — the authoritative world model: papers, participants, per-room typewriters, inbox/outbox/trash boxes, all actions, and room-scoped agent views. Pure logic, fully unit-tested.
 - `src/server.js` — zero-dependency HTTP server. Serves the front-end, a JSON command API, and a Server-Sent Events stream that broadcasts every world change to all connected clients.
-- `src/event-log.js` — append-only JSONL persistence for successful commands.
+- `src/state-store.js` — atomic world-state snapshot persistence (load/save).
 - `src/keys.js` — agent API-key registry. Only SHA-256 key hashes are stored, in `data/agents.json` next to the event log.
 - `public/` — the browser client: a fullscreen two-room SVG scene with contextual in-world windows (vanilla JS, no build step).
 - `agents/example-agent.js` — the mock agent. It authenticates with an API key (the `API_KEY` environment variable) and continuously processes papers from the agent inbox into the agent outbox.
 
-Every successful command is appended to an event log at `data/commands.jsonl` (override with the `EVENT_LOG_PATH` environment variable). On startup the server replays the log through the world model to restore the exact state, so the world survives restarts and the log doubles as an audit trail. The `data/` directory is runtime state — don't commit it. To reset the world, use the **Reset world** button in the human room or `POST /api/reset`; this clears the event log and restores the initial state without a restart. You can also stop the server and delete the log file manually.
+The world state is saved as a snapshot at `data/world.json` (override with the `WORLD_STATE_PATH` environment variable) after every change, using atomic writes, and loaded again on startup — so the world survives restarts without the file growing indefinitely. The `data/` directory is runtime state — don't commit it. If no snapshot exists but an old `data/commands.jsonl` command log is present, it is replayed once and migrated into a snapshot (`LEGACY_LOG_PATH` overrides its location). To reset the world, use the **Reset world** button in the human room or `POST /api/reset`; this restores and saves the initial state without a restart. You can also stop the server and delete `data/world.json` manually.
 
 ## API
 
@@ -56,7 +56,7 @@ Response: `{ "ok": true, "agent": { "id": "agent-1", "name": "Agent Writer" }, "
 
 ### `POST /api/command`
 
-Agent requests send `{ "apiKey": "tw_…", "action": "…" }` instead of identity fields. Requests asserting `kind: "ai"` or targeting a known agent ID without a valid key are rejected with HTTP 401. API keys are never written to the event log. Responses to agent-authenticated requests contain the agent-scoped view.
+Agent requests send `{ "apiKey": "tw_…", "action": "…" }` instead of identity fields. Requests asserting `kind: "ai"` or targeting a known agent ID without a valid key are rejected with HTTP 401. API keys are never persisted. Responses to agent-authenticated requests contain the agent-scoped view.
 
 ```json
 { "userId": "…", "name": "Alice", "kind": "human", "action": "take_paper" }
@@ -90,7 +90,7 @@ Server-Sent Events stream. Sends the full world state after every change, so bro
 
 ### `POST /api/reset`
 
-Clears the event log and resets the world to its initial state (no papers, no participants). Connected clients are notified through the event stream (agent clients receive their scoped view). Agent keys are not revoked by a reset.
+Resets the world to its initial state (no papers, no participants) and saves that snapshot. Connected clients are notified through the event stream (agent clients receive their scoped view). Agent keys are not revoked by a reset.
 
 ## Example: driving the world with curl
 

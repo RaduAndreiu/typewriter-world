@@ -2,25 +2,56 @@ import http from "node:http";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { createEventLog } from "./event-log.js";
+import { existsSync, readFileSync } from "node:fs";
 import { createKeyRegistry } from "./keys.js";
+import { createStateStore } from "./state-store.js";
 import { createWorld } from "./world.js";
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 const port = Number(process.env.PORT || 8080);
-const world = createWorld();
-const eventLogPath = process.env.EVENT_LOG_PATH || path.join(publicDir, "..", "data", "commands.jsonl");
-const eventLog = createEventLog(eventLogPath);
-const keyRegistry = createKeyRegistry(path.join(path.dirname(eventLogPath), "agents.json"));
+const statePath = process.env.WORLD_STATE_PATH || path.join(publicDir, "..", "data", "world.json");
+const stateStore = createStateStore(statePath);
+const keyRegistry = createKeyRegistry(path.join(path.dirname(statePath), "agents.json"));
 const eventStreams = new Set();
 
-for (const command of eventLog.load()) {
-  try {
-    world.dispatch(command);
-  } catch (err) {
-    console.warn(`Skipping invalid logged command: ${err.message}`);
+function readLegacyCommands(filePath) {
+  if (!existsSync(filePath)) return [];
+  const content = readFileSync(filePath, "utf8").trim();
+  if (!content) return [];
+  return content.split("\n").map((line) => JSON.parse(line));
+}
+
+let saved = stateStore.load();
+if (!saved) {
+  const legacyPath =
+    process.env.LEGACY_LOG_PATH ||
+    process.env.EVENT_LOG_PATH ||
+    path.join(path.dirname(statePath), "commands.jsonl");
+  const legacyCommands = readLegacyCommands(legacyPath);
+  if (legacyCommands.length > 0) {
+    const replayed = createWorld();
+    for (const command of legacyCommands) {
+      try {
+        replayed.dispatch(command);
+      } catch (err) {
+        console.warn(`Skipping invalid logged command: ${err.message}`);
+      }
+    }
+    saved = replayed.exportState();
+    stateStore.save(saved);
+    console.log(`Migrated legacy command log ${legacyPath} into a world state snapshot.`);
   }
 }
+
+const world = createWorld(saved ?? undefined);
+
+world.subscribe(() => {
+  try {
+    stateStore.save(world.exportState());
+  } catch (err) {
+    console.error(`Could not save world state: ${err.message}`);
+  }
+});
 
 world.subscribe((state) => {
   for (const client of eventStreams) {
@@ -97,26 +128,10 @@ const server = http.createServer(async (req, res) => {
       } catch (err) {
         return sendJson(res, 400, { ok: false, error: err.message });
       }
-      try {
-        eventLog.append({
-          ...identity,
-          action: body.action,
-          text: body.text,
-          box: body.box,
-          paperId: body.paperId,
-        });
-      } catch (err) {
-        console.error(`Could not persist command: ${err.message}`);
-      }
       return sendJson(res, 200, { ok: true, state: agentId ? world.agentSnapshot(agentId) : state });
     }
 
     if (url.pathname === "/api/reset" && req.method === "POST") {
-      try {
-        eventLog.clear();
-      } catch (err) {
-        return sendJson(res, 500, { ok: false, error: `Could not clear event log: ${err.message}` });
-      }
       world.reset();
       return sendJson(res, 200, { ok: true, state: world.snapshot() });
     }

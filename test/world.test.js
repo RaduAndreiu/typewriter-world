@@ -235,3 +235,28 @@ test("agent snapshot is limited to the agent room", () => {
   assert.equal(view.outbox.length, 1);
   assert.equal(view.inbox.length, 0);
 });
+
+test("exported state restores an identical world", () => {
+  const { world, act, agent } = setup();
+  act("take_paper");
+  act("insert_typewriter");
+  act("type", { text: "Hello agent" });
+  act("remove_typewriter");
+  act("put_in_box", { box: "inbox" });
+  act("take_paper");
+  act("put_in_box", { box: "trash" });
+
+  agent("take_from_box", { box: "inbox" });
+  agent("insert_typewriter");
+  agent("type", { text: "Reply" });
+  agent("remove_typewriter");
+  agent("put_in_box", { box: "outbox" });
+
+  const restored = createWorld(world.exportState());
+  assert.deepEqual(restored.snapshot(), world.snapshot());
+
+  const view = restored.agentSnapshot("agent-1");
+  assert.deepEqual(Object.keys(view.typewriters), ["agent"]);
+  assert.equal(view.users.length, 1);
+  assert.equal(view.outbox.length, 1);
+});
