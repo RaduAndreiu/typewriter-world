@@ -204,3 +204,34 @@ test("read-only and unchanged commands do not notify subscribers", () => {
   assert.equal(notifications, 3);
   assert.equal(world.snapshot().users[0].name, "Alicia");
 });
+
+test("agent snapshot is limited to the agent room", () => {
+  const { world, act, agent } = setup();
+  act("take_paper");
+  act("insert_typewriter");
+  act("type", { text: "Human note" });
+  act("remove_typewriter");
+  act("put_in_box", { box: "inbox" });
+  act("take_paper");
+  act("put_in_box", { box: "trash" });
+
+  agent("take_from_box", { box: "inbox" });
+  agent("insert_typewriter");
+  agent("type", { text: "Reply" });
+  agent("remove_typewriter");
+  agent("put_in_box", { box: "outbox" });
+
+  const full = world.snapshot();
+  assert.equal(full.trash.length, 1);
+  assert.equal(full.users.length, 2);
+
+  const view = world.agentSnapshot("agent-1");
+  assert.deepEqual(Object.keys(view).sort(), ["inbox", "outbox", "typewriters", "users"]);
+  assert.deepEqual(Object.keys(view.typewriters), ["agent"]);
+  assert.equal(view.trash, undefined);
+  assert.equal(view.typewriters.human, undefined);
+  assert.equal(view.users.length, 1);
+  assert.equal(view.users[0].id, "agent-1");
+  assert.equal(view.outbox.length, 1);
+  assert.equal(view.inbox.length, 0);
+});
