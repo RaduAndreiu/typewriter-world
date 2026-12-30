@@ -71,6 +71,10 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+function sendError(res, status, code, message, hint) {
+  return sendJson(res, status, { ok: false, error: message, code, ...(hint ? { hint } : {}) });
+}
+
 async function readBody(req) {
   let raw = "";
   for await (const chunk of req) raw += chunk;
@@ -84,14 +88,25 @@ async function readBody(req) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   try {
+    if (url.pathname === "/api/schema" && req.method === "GET") {
+      return sendJson(res, 200, world.schema());
+    }
+
     if (url.pathname === "/api/state" && req.method === "GET") {
       const apiKey = url.searchParams.get("apiKey");
+      const userId = url.searchParams.get("userId");
       if (apiKey) {
         const agent = keyRegistry.authenticate(apiKey);
-        if (!agent) return sendJson(res, 401, { ok: false, error: "Invalid API key." });
+        if (!agent) return sendError(res, 401, "invalid_api_key", "Invalid API key.");
         return sendJson(res, 200, world.agentSnapshot(agent.id));
       }
-      return sendJson(res, 200, world.snapshot());
+      if (userId) return sendJson(res, 200, world.snapshot());
+      return sendError(
+        res,
+        401,
+        "authentication_required",
+        "Authentication required: provide apiKey or userId as a query parameter.",
+      );
     }
 
     if (url.pathname === "/api/keys" && req.method === "POST") {
@@ -101,18 +116,33 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 201, { ok: true, agent, apiKey });
     }
 
+    if (url.pathname === "/api/keys/rotate" && req.method === "POST") {
+      const body = await readBody(req);
+      const rotated = keyRegistry.rotate(body.apiKey);
+      if (!rotated) return sendError(res, 401, "invalid_api_key", "Invalid API key.");
+      return sendJson(res, 200, { ok: true, ...rotated });
+    }
+
+    if (url.pathname === "/api/keys/revoke" && req.method === "POST") {
+      const body = await readBody(req);
+      if (!keyRegistry.revoke(body.apiKey)) {
+        return sendError(res, 401, "invalid_api_key", "Invalid API key.");
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
     if (url.pathname === "/api/command" && req.method === "POST") {
       const body = await readBody(req);
       let identity;
       let agentId = null;
       if (body.apiKey) {
         const agent = keyRegistry.authenticate(body.apiKey);
-        if (!agent) return sendJson(res, 401, { ok: false, error: "Invalid API key." });
+        if (!agent) return sendError(res, 401, "invalid_api_key", "Invalid API key.");
         agentId = agent.id;
         identity = { userId: agent.id, name: agent.name, kind: "ai" };
       } else {
         if (body.kind === "ai" || keyRegistry.hasAgent(body.userId)) {
-          return sendJson(res, 401, { ok: false, error: "Agent identities require an API key." });
+          return sendError(res, 401, "agent_auth_required", "Agent identities require an API key.");
         }
         identity = { userId: body.userId, name: body.name, kind: body.kind };
       }
@@ -126,7 +156,7 @@ const server = http.createServer(async (req, res) => {
           paperId: body.paperId,
         });
       } catch (err) {
-        return sendJson(res, 400, { ok: false, error: err.message });
+        return sendError(res, 400, err.code ?? "invalid_request", err.message, err.hint);
       }
       return sendJson(res, 200, { ok: true, state: agentId ? world.agentSnapshot(agentId) : state });
     }
@@ -138,11 +168,19 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === "/api/events" && req.method === "GET") {
       const apiKey = url.searchParams.get("apiKey");
+      const userId = url.searchParams.get("userId");
       let agentId = null;
       if (apiKey) {
         const agent = keyRegistry.authenticate(apiKey);
-        if (!agent) return sendJson(res, 401, { ok: false, error: "Invalid API key." });
+        if (!agent) return sendError(res, 401, "invalid_api_key", "Invalid API key.");
         agentId = agent.id;
+      } else if (!userId) {
+        return sendError(
+          res,
+          401,
+          "authentication_required",
+          "Authentication required: provide apiKey or userId as a query parameter.",
+        );
       }
       res.writeHead(200, {
         "Content-Type": "text/event-stream",
@@ -172,9 +210,9 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    sendJson(res, 404, { error: "Not found" });
+    sendError(res, 404, "not_found", "Not found");
   } catch (err) {
-    sendJson(res, 400, { ok: false, error: err.message });
+    sendError(res, 400, err.code ?? "invalid_request", err.message, err.hint);
   }
 });
 

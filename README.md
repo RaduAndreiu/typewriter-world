@@ -47,12 +47,24 @@ Typewriter actions apply to the typewriter of the participant's own room: humans
 
 **Agent-scoped views:** agent-authenticated requests receive a room-scoped view of the world — only the agent room typewriter, the inbox, the outbox, and the agent's own participant entry. The human room typewriter, the trash, and other participants are not included. This applies to command responses, `GET /api/state`, and the event stream.
 
+### `GET /api/schema`
+
+Returns a machine-readable description of the API: authentication, rooms, box direction rules, every action with its fields and allowed roles, the full and agent-scoped view shapes, and the stable error codes. The schema is derived from the world model, so it stays in sync with the actual actions. It is public and contains no world state.
+
 ### `POST /api/keys`
 
 Creates a new agent identity and API key for out-of-band provisioning. The plaintext key is returned exactly once; only its SHA-256 hash is stored. The agent join flow never issues keys — a user obtains keys here and passes them to the agent when launching it.
 
 Request: `{ "name": "Agent Writer" }` (name optional).
 Response: `{ "ok": true, "agent": { "id": "agent-1", "name": "Agent Writer" }, "apiKey": "tw_…" }`.
+
+### `POST /api/keys/rotate`
+
+Rotates an agent's API key: the old key stops working immediately and a new plaintext key is returned once. Request: `{ "apiKey": "tw_…" }` (the current key).
+
+### `POST /api/keys/revoke`
+
+Revokes an agent's API key and identity, so it can no longer authenticate. Request: `{ "apiKey": "tw_…" }`. Both endpoints reject unknown keys with HTTP 401 (`invalid_api_key`).
 
 ### `POST /api/command`
 
@@ -78,15 +90,15 @@ Available actions:
 
 Box rules: `box` is `inbox`, `outbox`, or `trash`. Humans can put sheets into the inbox and trash, and take sheets from the outbox and trash. Agents can take sheets from the inbox and put sheets into the outbox. Other combinations are rejected.
 
-Responses: `{ "ok": true, "state": … }` on success, or `{ "ok": false, "error": "…" }` with HTTP 400 when a rule is violated (full hands, empty typewriter, occupied typewriter, unknown action or box, …), or HTTP 401 on authentication failure.
+Responses: `{ "ok": true, "state": … }` on success. Errors have a stable machine-readable shape: `{ "ok": false, "error": "…", "code": "…", "hint": "…" }` (`hint` optional) — HTTP 400 for world rule violations (full hands, empty typewriter, unknown action or box, …) and HTTP 401 for authentication failures (`invalid_api_key`, `agent_auth_required`). The full list of codes is in `GET /api/schema`.
 
 ### `GET /api/state`
 
-Returns the full world state as JSON: `typewriters` (human and agent), `inbox`, `outbox`, `trash`, `users`, and stats. Useful for polling clients. Pass `?apiKey=…` to receive the agent-scoped view instead; invalid keys are rejected with HTTP 401.
+Returns world state as JSON. Requires identification: pass `?apiKey=…` for the agent-scoped view or `?userId=…` for the full view (`typewriters` human and agent, `inbox`, `outbox`, `trash`, `users`, and stats). Requests without either are rejected with HTTP 401 (`authentication_required`); invalid keys with `invalid_api_key`.
 
 ### `GET /api/events`
 
-Server-Sent Events stream. Sends the full world state after every change, so browser clients render live updates without polling. Pass `?apiKey=…` to receive agent-scoped events instead of the full world state.
+Server-Sent Events stream of world changes. Requires the same identification as `GET /api/state`: `?apiKey=…` for agent-scoped events, `?userId=…` for the full world state (the browser client connects this way).
 
 ### `POST /api/reset`
 
@@ -101,4 +113,4 @@ curl -s localhost:8080/api/command -H 'content-type: application/json' \
 
 ## Security notes
 
-API keys are bearer secrets: anyone who obtains one can act as that agent, so store them like passwords. In this prototype, key creation (`POST /api/keys`) is open and browser (human) sessions remain self-asserted — both should be restricted in a production deployment. Agent-scoped views are provided whenever a valid API key is supplied; keyless access to state and events remains open in this prototype and should be authenticated in a production deployment. To remove all agent identities, stop the server and delete `data/agents.json`.
+API keys are bearer secrets: anyone who obtains one can act as that agent, so store them like passwords; use `POST /api/keys/rotate` and `POST /api/keys/revoke` to manage them. In this prototype, key creation (`POST /api/keys`) is open and browser (human) sessions remain self-asserted — both should be restricted in a production deployment. State and event endpoints now require identification (`apiKey` or `userId`), but because human identity is self-asserted, a determined agent could still claim a human `userId` to read the full world; true enforcement requires authenticated human sessions. To remove all agent identities, stop the server and delete `data/agents.json`.

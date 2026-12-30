@@ -1,3 +1,50 @@
+const BOX_RULES = {
+  inbox: {
+    description: "Papers sent from humans to agents.",
+    put: ["human"],
+    take: ["ai"],
+  },
+  outbox: {
+    description: "Papers filed by agents for humans to collect.",
+    put: ["ai"],
+    take: ["human"],
+  },
+  trash: {
+    description: "Human room trash. Can be emptied permanently.",
+    put: ["human"],
+    take: ["human"],
+  },
+};
+
+const BOX_HINT =
+  "Box rules — humans put papers in inbox and trash and take from outbox and trash; agents take from inbox and put in outbox.";
+
+const ERROR_DESCRIPTIONS = {
+  invalid_request: "The request is missing required information.",
+  unknown_action: "The requested action does not exist.",
+  not_holding: "The participant is not holding a paper.",
+  hands_full: "The participant's hands are full; put the paper down first.",
+  typewriter_occupied: "The room's typewriter already contains a paper.",
+  typewriter_empty: "The room's typewriter has no paper.",
+  invalid_text: "Text to type is missing or empty.",
+  unknown_box: "The requested box does not exist.",
+  box_not_allowed: "This participant kind cannot put or take papers in that box.",
+  box_empty: "There is no paper to take from that box.",
+  human_only: "This action is only available to humans.",
+};
+
+class WorldError extends Error {
+  constructor(code, message, hint) {
+    super(message);
+    this.code = code;
+    this.hint = hint;
+  }
+}
+
+function worldError(code, message, hint) {
+  return new WorldError(code, message, hint);
+}
+
 export function createWorld(saved = null) {
   const papers = new Map();
   const users = new Map();
@@ -88,7 +135,7 @@ export function createWorld(saved = null) {
   }
 
   function heldPaper(user) {
-    if (!user.holding) throw new Error(`${user.name} is not holding a paper.`);
+    if (!user.holding) throw worldError("not_holding", `${user.name} is not holding a paper.`);
     return papers.get(user.holding);
   }
 
@@ -97,80 +144,157 @@ export function createWorld(saved = null) {
   }
 
   function boxContents(box) {
+    if (!BOX_RULES[box]) throw worldError("unknown_box", `Unknown box "${box}".`);
     if (box === "inbox") return inbox;
     if (box === "outbox") return outbox;
-    if (box === "trash") return trash;
-    throw new Error(`Unknown box "${box}".`);
+    return trash;
   }
 
   const actions = {
-    join() {},
-    look() {},
-    take_paper(user) {
-      if (user.holding) throw new Error(`${user.name}'s hands are full. Put the paper down first.`);
-      const paper = {
-        id: `paper-${nextPaperNumber++}`,
-        content: "",
-        createdBy: user.id,
-        writtenBy: null,
-        writtenByName: null,
-      };
-      papers.set(paper.id, paper);
-      user.holding = paper.id;
+    join: {
+      description: "Register as a participant, or update your name and kind. Idempotent.",
+      roles: ["human", "ai"],
+      fields: [
+        { name: "name", type: "string", required: false, description: "Display name." },
+        { name: "kind", type: "string", required: false, description: "\"human\" or \"ai\"." },
+      ],
+      run() {},
     },
-    insert_typewriter(user) {
-      const paper = heldPaper(user);
-      const room = roomOf(user);
-      if (typewriters[room]) throw new Error("The typewriter already contains a paper.");
-      typewriters[room] = paper.id;
-      user.holding = null;
+    look: {
+      description:
+        "Return the current world state (agent-scoped for agents). Read-only; does not notify subscribers.",
+      roles: ["human", "ai"],
+      fields: [],
+      run() {},
     },
-    type(user, { text }) {
-      const room = roomOf(user);
-      const id = typewriters[room];
-      if (!id) throw new Error("The typewriter has no paper in it.");
-      if (typeof text !== "string" || text.length === 0) throw new Error("Type some text first.");
-      const paper = papers.get(id);
-      paper.content += text;
-      paper.writtenBy = user.id;
-      paper.writtenByName = user.name;
+    take_paper: {
+      description: "Take a blank sheet from the dispenser into your hands.",
+      roles: ["human", "ai"],
+      fields: [],
+      run(user) {
+        if (user.holding)
+          throw worldError("hands_full", `${user.name}'s hands are full. Put the paper down first.`);
+        const paper = {
+          id: `paper-${nextPaperNumber++}`,
+          content: "",
+          createdBy: user.id,
+          writtenBy: null,
+          writtenByName: null,
+        };
+        papers.set(paper.id, paper);
+        user.holding = paper.id;
+      },
     },
-    remove_typewriter(user) {
-      const room = roomOf(user);
-      const id = typewriters[room];
-      if (!id) throw new Error("The typewriter is empty.");
-      if (user.holding) throw new Error(`${user.name}'s hands are full. Put the paper down first.`);
-      user.holding = id;
-      typewriters[room] = null;
+    insert_typewriter: {
+      description: "Put the sheet you hold into your room's typewriter.",
+      roles: ["human", "ai"],
+      fields: [],
+      run(user) {
+        const paper = heldPaper(user);
+        const room = roomOf(user);
+        if (typewriters[room])
+          throw worldError("typewriter_occupied", "The typewriter already contains a paper.");
+        typewriters[room] = paper.id;
+        user.holding = null;
+      },
     },
-    put_in_box(user, { box }) {
-      const paper = heldPaper(user);
-      const contents = boxContents(box);
-      const allowed = { inbox: "human", outbox: "ai", trash: "human" }[box];
-      if (allowed !== user.kind) throw new Error(`${user.name} cannot put papers in the ${box}.`);
-      contents.push(paper.id);
-      user.holding = null;
+    type: {
+      description: "Append text to the sheet in your room's typewriter.",
+      roles: ["human", "ai"],
+      fields: [
+        { name: "text", type: "string", required: true, description: "Text to append to the sheet." },
+      ],
+      run(user, { text }) {
+        const room = roomOf(user);
+        const id = typewriters[room];
+        if (!id) throw worldError("typewriter_empty", "The typewriter has no paper in it.");
+        if (typeof text !== "string" || text.length === 0)
+          throw worldError("invalid_text", "Type some text first.");
+        const paper = papers.get(id);
+        paper.content += text;
+        paper.writtenBy = user.id;
+        paper.writtenByName = user.name;
+      },
     },
-    take_from_box(user, { box, paperId }) {
-      const contents = boxContents(box);
-      const allowed = { inbox: "ai", outbox: "human", trash: "human" }[box];
-      if (allowed !== user.kind) throw new Error(`${user.name} cannot take papers from the ${box}.`);
-      if (user.holding) throw new Error(`${user.name}'s hands are full. Put the paper down first.`);
-      const id = paperId || contents[0];
-      if (!id || !contents.includes(id)) throw new Error(`There is no paper to take from the ${box}.`);
-      contents.splice(contents.indexOf(id), 1);
-      user.holding = id;
+    remove_typewriter: {
+      description: "Take the sheet out of your room's typewriter into your hands.",
+      roles: ["human", "ai"],
+      fields: [],
+      run(user) {
+        const room = roomOf(user);
+        const id = typewriters[room];
+        if (!id) throw worldError("typewriter_empty", "The typewriter is empty.");
+        if (user.holding)
+          throw worldError("hands_full", `${user.name}'s hands are full. Put the paper down first.`);
+        user.holding = id;
+        typewriters[room] = null;
+      },
     },
-    empty_trash(user) {
-      if (user.kind !== "human") throw new Error("Only humans can empty the trash.");
-      for (const id of trash) papers.delete(id);
-      trash.length = 0;
+    put_in_box: {
+      description: "File the sheet you hold into a box. Box direction rules apply.",
+      roles: ["human", "ai"],
+      fields: [
+        { name: "box", type: "string", required: true, description: "One of: inbox, outbox, trash." },
+      ],
+      run(user, { box }) {
+        const paper = heldPaper(user);
+        const contents = boxContents(box);
+        if (!BOX_RULES[box].put.includes(user.kind))
+          throw worldError(
+            "box_not_allowed",
+            `${user.name} cannot put papers in the ${box}.`,
+            BOX_HINT,
+          );
+        contents.push(paper.id);
+        user.holding = null;
+      },
+    },
+    take_from_box: {
+      description: "Take a sheet out of a box into your hands (oldest first by default).",
+      roles: ["human", "ai"],
+      fields: [
+        { name: "box", type: "string", required: true, description: "One of: inbox, outbox, trash." },
+        {
+          name: "paperId",
+          type: "string",
+          required: false,
+          description: "Specific sheet id; defaults to the oldest sheet.",
+        },
+      ],
+      run(user, { box, paperId }) {
+        const contents = boxContents(box);
+        if (!BOX_RULES[box].take.includes(user.kind))
+          throw worldError(
+            "box_not_allowed",
+            `${user.name} cannot take papers from the ${box}.`,
+            BOX_HINT,
+          );
+        if (user.holding)
+          throw worldError("hands_full", `${user.name}'s hands are full. Put the paper down first.`);
+        const id = paperId || contents[0];
+        if (!id || !contents.includes(id))
+          throw worldError("box_empty", `There is no paper to take from the ${box}.`);
+        contents.splice(contents.indexOf(id), 1);
+        user.holding = id;
+      },
+    },
+    empty_trash: {
+      description: "Permanently discard all papers in the trash.",
+      roles: ["human"],
+      fields: [],
+      run(user) {
+        if (user.kind !== "human") throw worldError("human_only", "Only humans can empty the trash.");
+        for (const id of trash) papers.delete(id);
+        trash.length = 0;
+      },
     },
   };
 
   function dispatch({ userId, name, kind, action, text, box, paperId }) {
-    if (typeof userId !== "string" || userId.length === 0) throw new Error("userId is required.");
-    if (!actions[action]) throw new Error(`Unknown action "${action}".`);
+    if (typeof userId !== "string" || userId.length === 0)
+      throw worldError("invalid_request", "userId is required.");
+    const actionDef = actions[action];
+    if (!actionDef) throw worldError("unknown_action", `Unknown action "${action}".`);
     const backup = users.has(userId) ? { ...users.get(userId) } : null;
     const user = registerUser({ userId, name, kind });
     try {
@@ -178,7 +302,7 @@ export function createWorld(saved = null) {
         if (name) user.name = name;
         if (kind) user.kind = kind;
       }
-      actions[action](user, { text, box, paperId });
+      actionDef.run(user, { text, box, paperId });
     } catch (err) {
       if (backup) users.set(userId, backup);
       else users.delete(userId);
@@ -188,6 +312,40 @@ export function createWorld(saved = null) {
     const mutating = action !== "look" && action !== "join";
     if (mutating || identityChanged) emit();
     return snapshot();
+  }
+
+  function schema() {
+    return {
+      name: "The Typewriter World API",
+      version: 1,
+      authentication: {
+        agents:
+          "Send apiKey with POST /api/command, or ?apiKey=... on GET /api/state and GET /api/events. Agent responses are room-scoped.",
+        humans:
+          "Send userId, name and kind \"human\" with POST /api/command, or ?userId=... on GET /api/state and GET /api/events. Human sessions are self-asserted in this prototype.",
+      },
+      rooms: {
+        human: "Human room: dispenser, typewriter, trash, and reset button. Humans use its typewriter.",
+        agent: "Agent room: typewriter. Agents (kind \"ai\") use its typewriter automatically.",
+      },
+      boxes: Object.fromEntries(
+        Object.entries(BOX_RULES).map(([box, rule]) => [
+          box,
+          { description: rule.description, put: rule.put, take: rule.take },
+        ]),
+      ),
+      actions: Object.entries(actions).map(([name, def]) => ({
+        name,
+        description: def.description,
+        roles: def.roles,
+        fields: def.fields,
+      })),
+      views: {
+        full: "typewriters (human and agent), inbox, outbox, trash, users, and stats.",
+        agent: "Only typewriters.agent, inbox, outbox, and the agent's own participant entry.",
+      },
+      errors: Object.entries(ERROR_DESCRIPTIONS).map(([code, description]) => ({ code, description })),
+    };
   }
 
   function reset() {
@@ -214,5 +372,5 @@ export function createWorld(saved = null) {
     reset();
   }
 
-  return { dispatch, snapshot, agentSnapshot, exportState, subscribe, reset };
+  return { dispatch, snapshot, agentSnapshot, exportState, schema, subscribe, reset };
 }

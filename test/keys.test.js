@@ -35,3 +35,22 @@ test("authenticate validates keys and persists across reloads", () => {
   const reloaded = createKeyRegistry(filePath);
   assert.deepEqual(reloaded.authenticate(apiKey), { id: agent.id, name: "Bot" });
 });
+
+test("rotate replaces the key and revoke disables it", () => {
+  const { registry } = tempRegistry();
+  const { agent, apiKey } = registry.create("Bot");
+
+  const rotated = registry.rotate(apiKey);
+  assert.equal(rotated.agent.id, agent.id);
+  assert.notEqual(rotated.apiKey, apiKey);
+  assert.equal(registry.authenticate(apiKey), null);
+  assert.deepEqual(registry.authenticate(rotated.apiKey), { id: agent.id, name: "Bot" });
+
+  assert.equal(registry.revoke(rotated.apiKey), true);
+  assert.equal(registry.authenticate(rotated.apiKey), null);
+  assert.equal(registry.hasAgent(agent.id), false);
+
+  assert.equal(registry.rotate("tw_wrong"), null);
+  assert.equal(registry.revoke("tw_wrong"), false);
+  assert.equal(registry.rotate(undefined), null);
+});
