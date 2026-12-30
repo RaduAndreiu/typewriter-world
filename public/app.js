@@ -256,4 +256,5 @@ function render(state) {
   renderWindow();
 }
 
-new EventSource("/api/events").onmessage = (event) => render(JSON.parse(event.data));
+new EventSource(`/api/events?userId=${encodeURIComponent(userId)}`).onmessage = (event) =>
+  render(JSON.parse(event.data));

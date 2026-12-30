@@ -260,3 +260,44 @@ test("exported state restores an identical world", () => {
   assert.equal(view.users.length, 1);
   assert.equal(view.outbox.length, 1);
 });
+
+test("errors carry stable codes", () => {
+  const { act } = setup();
+  act("take_paper");
+  assert.throws(() => act("take_paper"), (err) => err.code === "hands_full");
+  assert.throws(() => act("type", { text: "hi" }), (err) => err.code === "typewriter_empty");
+  assert.throws(() => act("put_in_box", { box: "outbox" }), (err) => err.code === "box_not_allowed");
+  assert.throws(() => act("put_in_box", { box: "nowhere" }), (err) => err.code === "unknown_box");
+  assert.throws(() => act("dance"), (err) => err.code === "unknown_action");
+});
+
+test("schema describes every action, the box rules, and the error codes", () => {
+  const { world } = setup();
+  const schema = world.schema();
+
+  assert.deepEqual(
+    schema.actions.map((action) => action.name).sort(),
+    [
+      "empty_trash",
+      "insert_typewriter",
+      "join",
+      "look",
+      "put_in_box",
+      "remove_typewriter",
+      "take_from_box",
+      "take_paper",
+      "type",
+    ],
+  );
+
+  const type = schema.actions.find((action) => action.name === "type");
+  assert.equal(type.fields[0].name, "text");
+  assert.equal(type.fields[0].required, true);
+
+  assert.deepEqual(schema.boxes.inbox.put, ["human"]);
+  assert.deepEqual(schema.boxes.inbox.take, ["ai"]);
+  assert.deepEqual(schema.boxes.outbox.put, ["ai"]);
+
+  assert.ok(schema.errors.some((error) => error.code === "hands_full"));
+  assert.ok(schema.errors.some((error) => error.code === "box_not_allowed"));
+});
